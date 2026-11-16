@@ -63,11 +63,14 @@ Details that decide what you see:
   when any were saved; the dashboard, sparkline, CI and `json` styles when both
   token estimates are above zero.
 - The bar is coloured with ANSI codes only when stderr is a terminal and
-  `NO_COLOR` is not set (`internal/summary/bar_formatter.go#isTerminal`);
+  `NO_COLOR` is not set (`internal/summary/bar_formatter.go#IsTerminal`);
   into a pipe or a file it prints `█` for the saved part and `░` for the rest,
   without codes
   (`internal/conformance/summary_colour_test.go#TestSummaryToAPipeHasNoColourCodes`).
-  No other style has colour codes. `--no-emoji`
+  No other style has colour codes. The help on stdout and the error line on
+  stderr follow the same rule for their stream
+  (`internal/cli/help.go#shouldUseColor`,
+  `internal/conformance/cli_colour_test.go#TestHelpAndErrorsToAPipeHaveNoColourCodes`). `--no-emoji`
   drops the emoji of the bar, ticker, dashboard and sparkline styles and of
   their file lines; the CI style keeps its `✓`.
 - Sizes are printed with SI units (`1.2 kB`), durations in milliseconds below

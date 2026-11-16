@@ -8,6 +8,7 @@ import (
 
 	"github.com/janreges/ai-distiller/internal/ai"
 	"github.com/janreges/ai-distiller/internal/aiactions"
+	"github.com/janreges/ai-distiller/internal/summary"
 	"github.com/janreges/ai-distiller/internal/version"
 	"github.com/spf13/cobra"
 )
@@ -21,9 +22,11 @@ const (
 	colorYellow = "\033[33m"
 )
 
-// shouldUseColor determines if colors should be used in output
-func shouldUseColor() bool {
-	return os.Getenv("NO_COLOR") == ""
+// shouldUseColor reports whether ANSI colour codes may be written to f: only
+// when f is a terminal and NO_COLOR is not set. A pipe or a file would keep
+// the codes as text (an MCP client or a script reads "\u001b[90m").
+func shouldUseColor(f *os.File) bool {
+	return os.Getenv("NO_COLOR") == "" && summary.IsTerminal(f)
 }
 
 // getVersionInfo returns formatted version string with build date
@@ -44,10 +47,11 @@ func getVersionInfo() string {
 func getHelpTemplate() string {
 	versionInfo := getVersionInfo()
 
-	// Determine if we should use colors
+	// Colour only for a terminal: cobra prints the help to stdout
+	// (rootCmd.OutOrStdout), as the other help pages here do.
 	gray := ""
 	reset := ""
-	if shouldUseColor() {
+	if shouldUseColor(os.Stdout) {
 		gray = colorGray
 		reset = colorReset
 	}
@@ -155,7 +159,7 @@ func getExtendedHelpContent() string {
 	// Determine if we should use colors
 	gray := ""
 	reset := ""
-	if shouldUseColor() {
+	if shouldUseColor(os.Stdout) {
 		gray = colorGray
 		reset = colorReset
 	}
@@ -482,7 +486,7 @@ func showAIActionsHelp() {
 	// Determine if we should use colors
 	gray := ""
 	reset := ""
-	if shouldUseColor() {
+	if shouldUseColor(os.Stdout) {
 		gray = colorGray
 		reset = colorReset
 	}
@@ -790,7 +794,7 @@ func showFilteringHelp() {
 	// Determine if we should use colors
 	gray := ""
 	reset := ""
-	if shouldUseColor() {
+	if shouldUseColor(os.Stdout) {
 		gray = colorGray
 		reset = colorReset
 	}
@@ -966,7 +970,7 @@ func showGitHelp() {
 	// Determine if we should use colors
 	gray := ""
 	reset := ""
-	if shouldUseColor() {
+	if shouldUseColor(os.Stdout) {
 		gray = colorGray
 		reset = colorReset
 	}
@@ -1112,7 +1116,7 @@ func showCheatSheet() {
 	// Determine if we should use colors
 	gray := ""
 	reset := ""
-	if shouldUseColor() {
+	if shouldUseColor(os.Stdout) {
 		gray = colorGray
 		reset = colorReset
 	}

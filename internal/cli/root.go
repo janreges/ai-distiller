@@ -116,14 +116,11 @@ func Execute() error {
 	rootCmd.SilenceUsage = true
 
 	if err := rootCmd.Execute(); err != nil {
-		// Print error in red color
+		// Print the error in bold red on a terminal, plain anywhere else
 		red := "\033[31m"
 		bold := "\033[1m"
 		reset := "\033[0m"
-
-		// Check if we should use colors
-		useColor := os.Getenv("NO_COLOR") == ""
-		if !useColor {
+		if !shouldUseColor(os.Stderr) {
 			red = ""
 			bold = ""
 			reset = ""

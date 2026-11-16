@@ -18,6 +18,7 @@ they read `testdata/`, the conformance fixtures or a built binary.
 | | `unhandled_test.go` | `TestNoUnhandledNodesInTestdata`: no text formatter drops a node kind of any `testdata/*/*/source.*` unless it is in `knownUnhandled`, and every listed pair is still dropped |
 | | `cli_test.go` | CLI contract on the built binary: a path argument wins over piped stdin and an open pipe does not hang it; `-` and no argument read stdin; `--lang` aliases, unknown and undetected languages; TSX on stdin matches a `.tsx` file; `--stdout` and `-o` combinations and the default `.aid/` file; summary sizes and wording; structured formats leak no metadata; `-o` with `--ai-action` fails; `--exclude-items=internal` removes internal members and keeps private ones |
 | | `summary_colour_test.go` | the summary on a stderr that is a pipe: one line, no ANSI colour code, with and without `NO_COLOR` |
+| | `cli_colour_test.go` | with stdout and stderr pipes, with and without `NO_COLOR`: `--help`, `--help-extended`, `--cheat` and the `help` topics print no ANSI colour code, and an error line starts with a plain `Error: ` |
 
 ## Parsers (`internal/language`)
 

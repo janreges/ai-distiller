@@ -46,7 +46,7 @@ func (f *BarFormatter) Format(w io.Writer, stats Stats) error {
 		emoji = getEmoji(ratio) + " "
 	}
 
-	bar := f.buildColoredProgressBar(ratio, barWidth, !f.NoColor && isTerminal(w))
+	bar := f.buildColoredProgressBar(ratio, barWidth, !f.NoColor && IsTerminal(w))
 
 	// Determine what was processed
 	subject := "Distilled"
@@ -112,10 +112,11 @@ func min(a, b int) int {
 	return b
 }
 
-// isTerminal reports whether w is a terminal. Only a terminal shows ANSI
+// IsTerminal reports whether w is a terminal. Only a terminal shows ANSI
 // colour codes as colours; a pipe, a file or a buffer would keep them as
-// text (an MCP client gets "\u001b[31m").
-func isTerminal(w io.Writer) bool {
+// text (an MCP client gets "\u001b[31m"). internal/cli uses it for the
+// colour of its help and error line.
+func IsTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)
 	return ok && (isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd()))
 }
