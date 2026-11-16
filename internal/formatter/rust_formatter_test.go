@@ -61,7 +61,9 @@ func TestRustFormatter_AbstractFunctionEndsWithSemicolon(t *testing.T) {
 	lines := strings.Split(b.String(), "\n")
 	assert.Contains(t, lines, "    fn a(&self);")
 	assert.Contains(t, lines, "    fn b(&self) -> u8;")
-	assert.Contains(t, lines, "    fn c(&self)")
+	// A provided (default) method without its body reads differently from a
+	// required one: " { ... }" instead of ";".
+	assert.Contains(t, lines, "    fn c(&self) { ... }")
 }
 
 func TestRustFormatter_InlineModPrintsEveryChild(t *testing.T) {

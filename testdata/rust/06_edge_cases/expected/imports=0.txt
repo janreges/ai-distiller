@@ -51,7 +51,7 @@ pub trait Animal: Display + Clone {
 
     fn name(&self) -> String;
 
-    fn speak(&self) -> String
+    fn speak(&self) -> String { ... }
 
     async fn fetch(&self) -> u32;
 

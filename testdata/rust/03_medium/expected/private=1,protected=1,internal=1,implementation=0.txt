@@ -17,7 +17,7 @@ pub trait DataSource {
     fn get_content(&self) -> Result<Self::Content, AnalysisError>;
 
     /// Default method with lifetime parameters
-    fn content_slice<'a>(&'a self) -> Option<&'a [u8]> where Self::Content: 'a
+    fn content_slice<'a>(&'a self) -> Option<&'a [u8]> where Self::Content: 'a { ... }
 }
 
 /// A generic container for an analysis result.
@@ -67,7 +67,7 @@ pub trait Processor<'a, T> where T: Clone + 'a {
     fn process(&self, input: &'a T) -> Self::Output;
 
     /// Private helper method
-    fn validate_input(&self, _input: &T) -> bool
+    fn validate_input(&self, _input: &T) -> bool { ... }
 }
 
 /// Implementation for string processing

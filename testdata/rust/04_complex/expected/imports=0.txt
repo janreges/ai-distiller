@@ -24,7 +24,7 @@ pub trait AsyncProcessor {
     async fn process_async(&self, item: Self::Item) -> Result<String, Self::Error>;
 
     /// Default async implementation
-    async fn batch_process(&self, items: Vec<Self::Item>) -> Vec<Result<String, Self::Error>>
+    async fn batch_process(&self, items: Vec<Self::Item>) -> Vec<Result<String, Self::Error>> { ... }
 }
 
 /// Implementation for the analysis service

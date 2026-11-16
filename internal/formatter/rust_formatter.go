@@ -446,7 +446,7 @@ func (f *RustFormatter) formatMembers(w io.Writer, class *ir.DistilledClass, kin
 			}
 		case *ir.DistilledFunction:
 			withVisibility := !traitMembers && (kind == "extern" || !hasModifier(n.Modifiers, ir.ModifierAbstract))
-			err = f.formatFunction(w, n, memberIndent, withVisibility)
+			err = f.formatFunctionIn(w, n, memberIndent, withVisibility, kind == "trait")
 		default:
 			err = f.FormatNode(w, child, indent+1)
 		}
@@ -657,6 +657,14 @@ func (f *RustFormatter) formatTrait(w io.Writer, trait *ir.DistilledInterface, i
 // outside an extern block. An abstract function (declared without a body,
 // like a required trait method) ends with ";".
 func (f *RustFormatter) formatFunction(w io.Writer, fn *ir.DistilledFunction, indent string, withVisibility bool) error {
+	return f.formatFunctionIn(w, fn, indent, withVisibility, false)
+}
+
+// formatFunctionIn is formatFunction; inTrait marks a member of a trait
+// declaration, where a provided method (one with a default body) prints
+// " { ... }" without its body, so it reads differently from a required
+// method, which ends with ";".
+func (f *RustFormatter) formatFunctionIn(w io.Writer, fn *ir.DistilledFunction, indent string, withVisibility, inTrait bool) error {
 	if hasModifier(fn.Modifiers, ir.ModifierMacro) {
 		return f.formatMacro(w, fn, indent)
 	}
@@ -724,6 +732,8 @@ func (f *RustFormatter) formatFunction(w io.Writer, fn *ir.DistilledFunction, in
 		fmt.Fprint(w, renderBody(fn.Implementation, indent))
 	} else if isAbstract {
 		fmt.Fprintln(w, ";")
+	} else if inTrait {
+		fmt.Fprintln(w, " { ... }")
 	} else {
 		fmt.Fprintln(w)
 	}
