@@ -169,9 +169,10 @@ func TestESJSDocUnclosedBrace(t *testing.T) {
 	assert.Equal(t, "export function f(a, b: string) -> number", lines[len(lines)-1])
 }
 
-// `export =` and `export default` with a value that holds no function and is
-// over the cap or spans lines print a placeholder of its kind, so the reader
-// sees that the export exists; --implementation=1 prints the value whole.
+// `export =` and `export default` with a value that holds no function and
+// does not fit the cap, as written or joined, print a placeholder of its
+// kind, so the reader sees that the export exists; --implementation=1 prints
+// the value whole.
 func TestESExportValuePlaceholder(t *testing.T) {
 	long := "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n  beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',\n" +
 		"  gamma: 'cccccccccccccccccccccccccc',\n  delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],\n};\n"
@@ -188,8 +189,10 @@ func TestESExportValuePlaceholder(t *testing.T) {
 	}
 	assert.Equal(t, []string{"", "export interface Keep {", "}", "export = { a: 1 }"},
 		distillES(t, "expeq.ts", "export interface Keep {}\nexport = { a: 1 };\n", esDefault))
-	assert.Equal(t, []string{"export default defineConfig(...)"},
+	assert.Equal(t, []string{"export default defineConfig({ plugins: [react()] })"},
 		distillES(t, "vite.config.js", "export default defineConfig({\n  plugins: [react()],\n});\n", esDefault))
+	assert.Equal(t, []string{"export default defineConfig(...)"},
+		distillES(t, "vite.config.js", "export default defineConfig({\n  plugins: [react(), tsconfigPaths(), svgr({ exportAsDefault: true })],\n});\n", esDefault))
 	// The function of `export default` keeps its body with
 	// --implementation=1, as a declared function does.
 	assert.Equal(t, []string{"export default memo(function List(props))"},
@@ -262,21 +265,29 @@ func TestESExpandMatchesAccessorsAndGenerators(t *testing.T) {
 		distillES(t, "acc.js", js, expand("size", "items", "gen")))
 }
 
-// A TypeScript constant whose initialiser is over the value cap or spans
-// lines keeps a placeholder of its kind ({...}, [...], ...) instead of a bare
-// name, and --implementation=1 prints the initialiser whole.
+// A TypeScript constant whose initialiser does not fit the value cap, as
+// written or joined, keeps a placeholder of its kind ({...}, [...], ...)
+// instead of a bare name; one that spans lines only by layout and fits once
+// joined prints joined; --implementation=1 prints the initialiser whole.
 func TestESLongConstInitialiserElided(t *testing.T) {
+	long := strings.Repeat("y", 80)
 	ts := "export const P = {\n  a: (x: number) => x,\n};\n" +
 		"export const H = [\n  http.get('/a', handler),\n];\n" +
 		"export const R = {\n  a: 1,\n} as const;\n" +
 		"export const S = 'ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss';\n" +
-		"export const Q = [1, 2];\n"
+		"export const Q = [1, 2];\n" +
+		"export const LP = {\n  a: (x: number) => " + long + ",\n};\n" +
+		"export const LH = [\n  http.get('/a', " + long + "),\n];\n" +
+		"export const LR = {\n  a: " + long + ",\n} as const;\n"
 	assert.Equal(t, []string{
-		"export const P = {...}",
-		"export const H = [...]",
-		"export const R = {...} as const",
+		"export const P = { a: (x: number) => x }",
+		"export const H = [http.get('/a', handler)]",
+		"export const R = { a: 1 } as const",
 		"export const S = ...",
 		"export const Q = [1, 2]",
+		"export const LP = { a: (x: number) }",
+		"export const LH = [...]",
+		"export const LR = {...} as const",
 	}, distillES(t, "consts.ts", ts, esDefault))
 	assert.Equal(t, []string{
 		"export const P = {",
@@ -286,30 +297,36 @@ func TestESLongConstInitialiserElided(t *testing.T) {
 }
 
 // TypeScript and JavaScript constants follow one rule: a value that is short
-// and on one line prints as written, a longer one or one over several lines
-// a placeholder of its kind (a call keeps its callee, `new` its class), and
-// --implementation=1 prints the whole initializer. A JavaScript object
-// literal no longer prints its keys alone (`{ a, b }` reads as shorthand).
+// and on one line prints as written; one that spans lines only by layout
+// prints joined when that fits the cap; anything else prints a placeholder
+// of its kind (a call keeps its callee, `new` its class); --implementation=1
+// prints the whole initializer. A comment or a multi-line literal is not
+// layout. A JavaScript object literal no longer prints its keys alone
+// (`{ a, b }` reads as shorthand).
 func TestESConstantValuePlaceholders(t *testing.T) {
 	src := "export const P1 = { a: 1 };\n" +
 		"export const P2 = { a: 1, b: 'x' };\n" +
 		"export const api = {\n  get(url) { return url; },\n  post: (url, body) => body,\n};\n" +
+		"export const routes = {\n  home: { path: '/', title: 'Home' },\n  about: { path: '/about', title: 'About us' },\n};\n" +
 		"export let list = [\n  1,\n  2,\n];\n" +
-		"export const store = configureStore({\n  reducer: { a, b },\n});\n" +
+		"export const store = configureStore({\n  reducer: { auth, posts, comments, users, settings, notifications },\n  devTools: true,\n});\n" +
 		"export const schema = z\n  .object({ name: z.string() })\n  .strict();\n" +
-		"export const cache = new Map([\n  ['a', 1],\n]);\n" +
+		"export const cache = new Map([\n  ['alpha', 1],\n  ['beta', 2],\n  ['gamma', 3],\n  ['delta', 4],\n  ['epsilon', 5],\n  ['zeta', 6],\n]);\n" +
 		"export const Box = styled.div`\n  color: red;\n`;\n" +
-		"export var sum = 1 +\n  2;\n"
+		"export var sum = 1 +\n  2;\n" +
+		"export const noted = {\n  a: 1, // first\n};\n"
 	want := []string{
 		"export const P1 = { a: 1 }",
 		"export const P2 = { a: 1, b: 'x' }",
-		"export const api = {...}",
-		"export let list = [...]",
+		"export const api = { get(url) { return url; }, post: (url, body) => body }",
+		"export const routes = {...}",
+		"export let list = [1, 2]",
 		"export const store = configureStore(...)",
-		"export const schema = z.object(...).strict()",
+		"export const schema = z.object({ name: z.string() }).strict()",
 		"export const cache = new Map(...)",
 		"export const Box = styled.div`...`",
-		"export var sum = ...",
+		"export var sum = 1 + 2",
+		"export const noted = {...}",
 	}
 	for _, name := range []string{"consts.ts", "consts.js"} {
 		assert.Equal(t, want, distillES(t, name, src, esDefault), name)
@@ -318,8 +335,58 @@ func TestESConstantValuePlaceholders(t *testing.T) {
 		assert.Contains(t, impl, "    get(url) { return url; },", name)
 		assert.Contains(t, impl, "export const store = configureStore({", name)
 		assert.Contains(t, impl, "export var sum = 1 +", name)
-		assert.NotContains(t, impl, "export const api = {...}", name)
+		assert.Contains(t, impl, "    a: 1, // first", name)
+		assert.NotContains(t, impl, "export const routes = {...}", name)
 	}
+}
+
+// A class field follows the rule of a constant: a function prints its
+// signature without the body, any other value as written, joined or as a
+// placeholder; --implementation=1 prints the whole initializer indented
+// under the field, its last line closing at the field's indentation.
+func TestESClassFieldValues(t *testing.T) {
+	long := strings.Repeat("z", 90)
+	body := "  static cfg = {\n    a: 1,\n    b: 2,\n  };\n  list = [\n    '" + long + "',\n    2,\n  ];\n" +
+		"  h = (e) => {\n    return e;\n  };\n  d = debounce((e) => {\n    go(e);\n  }, 300);\n  short = { a: 1 };\n"
+	src := "export class A {\n" + body + "}\n"
+	for name, prefix := range map[string]string{"fields.ts": "public ", "fields.js": ""} {
+		assert.Equal(t, []string{"", "export class A {",
+			"    " + prefix + "static cfg = { a: 1, b: 2 }",
+			"    " + prefix + "list = [...]",
+			"    " + prefix + "h = (e)",
+			"    " + prefix + "d = debounce((e), 300)",
+			"    " + prefix + "short = { a: 1 }",
+			"}"}, distillES(t, name, src, esDefault), name)
+		assert.Equal(t, []string{"", "export class A {",
+			"    " + prefix + "static cfg = {",
+			"        a: 1,",
+			"        b: 2,",
+			"    }",
+			"    " + prefix + "list = [",
+			"        '" + long + "',",
+			"        2,",
+			"    ]",
+			"    " + prefix + "h = (e) => {",
+			"        return e;",
+			"    }",
+			"    " + prefix + "d = debounce((e) => {",
+			"        go(e);",
+			"    }, 300)",
+			"    " + prefix + "short = { a: 1 }",
+			"}"}, distillES(t, name, src, esImpl), name)
+	}
+	// A chain's last line closes a line of the chain, not the first line:
+	// it stays indented with the chain.
+	chain := "export class B {\n  schema = z\n    .object({ a: z.string() })\n    .and(\n      z.object({ b: z.number(), c: z.boolean(), d: z.string().min(1, 'Required') }),\n    );\n}\n"
+	assert.Equal(t, []string{"", "export class B {",
+		"    public schema = z",
+		"        .object({ a: z.string() })",
+		"        .and(",
+		"          z.object({ b: z.number(), c: z.boolean(), d: z.string().min(1, 'Required') }),",
+		"        )",
+		"}"}, distillES(t, "chain.ts", chain, esImpl))
+	assert.Equal(t, []string{"", "export class B {", "    public schema = z.object(...).and(...)", "}"},
+		distillES(t, "chain.ts", chain, esDefault))
 }
 
 // A namespace keeps `export` and `declare` as written, and `declare global`

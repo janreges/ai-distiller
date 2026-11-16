@@ -50,6 +50,8 @@ func TestSignature(t *testing.T) {
 		{"const a = { setToken: _token => { token = _token; } };", "{ setToken: (_token) }"},
 		{"const a = connect(async state => state.a, () => ({}))(View);", "connect(async (state), ())(View)"},
 		{"const a = useCallback((e: Event) => {\n  go(e);\n}, [go]);", "useCallback((e: Event), [go])"},
+		// A chain broken before its `.` or `?.` joins without a space.
+		{"const a = z\n  .string()\n  ?.refine((v) => {\n    return v;\n  });", "z.string()?.refine((v))"},
 		{"const a = connect(\n  mapState, // state\n  mapDispatch,\n)(function View() { return null; });",
 			"connect(mapState, mapDispatch)(function View())"},
 		{"const a = styled.div(({ theme }) => ({ color: theme.c }));", "styled.div(({ theme }))"},
@@ -87,28 +89,53 @@ func TestValue(t *testing.T) {
 		{"const a = { a: 1, b: \"x\" };", `{ a: 1, b: "x" }`, false},
 		{"const a = [1, 2];", "[1, 2]", false},
 		{"const a = 'short';", "'short'", false},
-		// Over several lines or over the cap: a placeholder of its kind.
-		{"const a = {\n  a: 1,\n};", "{...}", true},
-		{"const a = [\n  1,\n];", "[...]", true},
-		{"const a = '" + long + "';", "...", true},
+		// Over several lines only by layout and short once joined: joined,
+		// the bodies of the functions in it as written.
+		{"const a = {\n  a: 1,\n  b: \"x\",\n};", `{ a: 1, b: "x" }`, true},
+		{"const a = [\n  1,\n  2,\n];", "[1, 2]", true},
+		{"const a = {\n  a: 1,\n} as const;", "{ a: 1 } as const", true},
+		{"const a = connect(\n  a,\n  b,\n)(View);", "connect(a, b)(View)", true},
+		{"const a = z\n  .object({\n    name: z.string(),\n  })\n  .strict();", "z.object({ name: z.string() }).strict()", true},
+		{"const a = cond\n  ? 1\n  : 2;", "cond ? 1 : 2", true},
+		{"const a = {\n  on: () => go(1),\n};", "{ on: () => go(1) }", true},
+		{"const a = {\n  a,\n  ...rest,\n};", "{ a, ...rest }", true},
+		{"const a = (\n  <A b=\"c\" />\n);", `(<A b="c" />)`, true},
+		// A line break between JSX children is no whitespace in JSX.
+		{"const a = (\n  <Router>\n    <Story />\n  </Router>\n);", "(<Router><Story /></Router>)", true},
+		// ... and when that is too long, with the bodies left out as in a
+		// signature.
+		{"const a = {\n  Articles,\n  Auth,\n  Comments,\n  Profile,\n  Tags,\n  setToken: _token => { token = _token; }\n};",
+			"{ Articles, Auth, Comments, Profile, Tags, setToken: (_token) }", true},
+		// A comment, or a literal whose content holds a line break, is not
+		// layout: a placeholder.
+		{"const a = {\n  a: 1, // one\n};", "{...}", true},
+		{"const a = {\n  /** doc */\n  a: 1,\n};", "{...}", true},
+		{"const a = [\n  `x\ny`,\n];", "[...]", true},
+		{"const a = [\n  'x\\\ny',\n];", "[...]", true},
+		{"const a = [\n  `${\n    x\n  }`,\n];", "[...]", true},
+		{"const a = (\n  <p>\n    text\n  </p>\n);", "...", true},
 		{"const a = `\nmulti\n`;", "...", true},
-		{"const a = {\n  a: 1,\n} as const;", "{...} as const", true},
-		{"const a = {\n  a: 1,\n} satisfies Record<string, number>;", "{...} satisfies Record<string, number>", true},
-		{"const a = {\n  a: 1,\n} as unknown as Record<string, number>;", "{...} as unknown as Record<string, number>", true},
-		{"const a = ((s) =>\n  s) as typeof zustand.createStore;", "... as typeof zustand.createStore", true},
-		{"const a = configureStore({\n  reducer,\n});", "configureStore(...)", true},
-		{"const a = createSlice<State>({ name: '" + long + "' });", "createSlice<State>(...)", true},
-		{"const a = z\n  .object({\n    name: z.string(),\n  })\n  .strict();", "z.object(...).strict()", true},
-		{"const a = connect(mapState, mapDispatch)(\n  View,\n);", "connect(mapState, mapDispatch)(...)", true},
-		{"const a = api?.get!<T>(\n  1,\n);", "api?.get!<T>(...)", true},
-		{"const a = new Map([\n  ['a', 1],\n]);", "new Map(...)", true},
-		{"const a = new Foo.Bar<T>(\n  1,\n).baz(/* none */);", "new Foo.Bar<T>(...).baz()", true},
 		{"const a = styled.div`\n  color: red;\n`;", "styled.div`...`", true},
+		{"const a = new Foo.Bar<T>(\n  1,\n).baz(/* none */);", "new Foo.Bar<T>(...).baz()", true},
+		// Over the cap, on one line or joined: a placeholder of its kind.
+		{"const a = '" + long + "';", "...", true},
+		{"const a = {\n  a: " + long + ",\n};", "{...}", true},
+		{"const a = [\n  " + long + ",\n];", "[...]", true},
+		{"const a = {\n  a: " + long + ",\n} as const;", "{...} as const", true},
+		{"const a = {\n  a: " + long + ",\n} satisfies Record<string, number>;", "{...} satisfies Record<string, number>", true},
+		{"const a = {\n  a: " + long + ",\n} as unknown as Record<string, number>;", "{...} as unknown as Record<string, number>", true},
+		{"const a = (cond\n  ? " + long + "\n  : b) as typeof zustand.createStore;", "... as typeof zustand.createStore", true},
+		{"const a = configureStore({\n  reducer: " + long + ",\n});", "configureStore(...)", true},
+		{"const a = createSlice<State>({ name: '" + long + "' });", "createSlice<State>(...)", true},
+		{"const a = z\n  .object({\n    name: z.string(" + long + "),\n  })\n  .strict();", "z.object(...).strict()", true},
+		{"const a = connect(mapState, mapDispatch)(\n  " + long + ",\n);", "connect(mapState, mapDispatch)(...)", true},
+		{"const a = api?.get!<T>(\n  " + long + ",\n);", "api?.get!<T>(...)", true},
+		{"const a = new Map([\n  ['" + long + "', 1],\n]);", "new Map(...)", true},
 		// Anything else, or a placeholder over the cap: three dots.
-		{"const a = 1 +\n  2;", "...", true},
-		{"const a = cond\n  ? 1\n  : 2;", "...", true},
-		{"const a = obj[key](\n  1,\n);", "obj[key](...)", true},
-		{"const a = obj[\n  key\n](1);", "...", true},
+		{"const a = 1 +\n  " + long + ";", "...", true},
+		{"const a = cond\n  ? " + long + "\n  : 2;", "...", true},
+		{"const a = obj[key](\n  " + long + ",\n);", "obj[key](...)", true},
+		{"const a = obj[\n  key\n](" + long + ");", "...", true},
 		{"const a = " + long + "." + long + "(\n  1,\n);", "...", true},
 	} {
 		t.Run(tc.src, func(t *testing.T) {
@@ -122,8 +149,12 @@ func TestValue(t *testing.T) {
 	// The JavaScript grammar gives the same nodes.
 	firstStatement(t, "const a = {\n  a: 1,\n};", true, func(stmt *sitter.Node, source []byte) {
 		got, elided := Value(initializer(stmt), source)
-		assert.Equal(t, "{...}", got)
+		assert.Equal(t, "{ a: 1 }", got)
 		assert.True(t, elided)
+	})
+	firstStatement(t, "const a = {\n  a: 1, // one\n};", true, func(stmt *sitter.Node, source []byte) {
+		got, _ := Value(initializer(stmt), source)
+		assert.Equal(t, "{...}", got)
 	})
 }
 
@@ -197,17 +228,19 @@ func TestExport(t *testing.T) {
 		{`export class K {}`, nil},
 		{`export default function main() {}`, nil},
 		{`export default class {}`, nil},
-		// A value without a function that spans lines or is over the cap
-		// reads as a placeholder of its kind, the whole value is the
-		// Implementation; a function keeps its signature on one line.
-		{"export default connect(\n  a,\n  b,\n)(View);", &ir.DistilledExport{IsDefault: true, Value: "connect(...)(...)", Implementation: "connect(\n  a,\n  b,\n)(View)"}},
+		// A value without a function reads joined when it spans lines only
+		// by layout and fits the cap, else as a placeholder of its kind; the
+		// whole value is the Implementation. A function keeps its signature
+		// on one line.
+		{"export default connect(\n  a,\n  b,\n)(View);", &ir.DistilledExport{IsDefault: true, Value: "connect(a, b)(View)", Implementation: "connect(\n  a,\n  b,\n)(View)"}},
+		{"export default connect(\n  a, // state\n  b,\n)(View);", &ir.DistilledExport{IsDefault: true, Value: "connect(...)(...)", Implementation: "connect(\n  a, // state\n  b,\n)(View)"}},
 		{"export default {\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n};",
 			&ir.DistilledExport{IsDefault: true, Value: "{...}", Implementation: "{\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n}"}},
 		{"export default `\n<b>x</b>\n`;", &ir.DistilledExport{IsDefault: true, Value: "...", Implementation: "`\n<b>x</b>\n`"}},
 		{"export = \"a\\\nb\";", &ir.DistilledExport{Value: "...", Implementation: "\"a\\\nb\""}},
 		{"export default (t = `multi\nline`) => t;", &ir.DistilledExport{IsDefault: true, Value: "(t = `...`)", Implementation: "(t = `multi\nline`) => t"}},
 		// `export =` has the same rule.
-		{"export = {\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n};", &ir.DistilledExport{Value: "{...}", Implementation: "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n}"}},
+		{"export = {\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n};", &ir.DistilledExport{Value: "{ alpha: 'aaaaaaaaaaaaaaaaaaaa' }", Implementation: "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n}"}},
 		{"export = connect(\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,\n)(function V() {});",
 			&ir.DistilledExport{Value: "connect(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)(function V())",
 				Implementation: "connect(\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,\n)(function V() {})"}},

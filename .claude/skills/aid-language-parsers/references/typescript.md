@@ -102,10 +102,19 @@
   (`internal/language/typescript/ast_parser.go#ASTParser.parseVariableDeclaration`).
   Any other initializer is `DefaultValue` as written when it is on one line
   and at most `internal/language/esutil/esutil.go#MaxValueLen` (80)
-  characters long, else a placeholder of its kind with the whole initializer
-  as `Implementation` (`internal/language/esutil/esutil.go#Placeholder`):
-  `{...}`, `[...]`, `configureStore(...)`, `z.object(...).strict()`, `new
-  Map(...)`, ``styled.div`...` ``, `{...} as const`, else `...`.
+  characters long; joined on one line when its line breaks are only layout
+  (no comment, no string or template spanning lines) and the joined value
+  fits, first with the bodies of the functions in it, then without them
+  (`internal/language/esutil/esutil.go#Value`); else a placeholder of its
+  kind (`internal/language/esutil/esutil.go#Placeholder`): `{...}`, `[...]`,
+  `configureStore(...)`, `z.object(...).strict()`, `new Map(...)`,
+  ``styled.div`...` ``, `{...} as const`, else `...`. The whole initializer
+  is `Implementation` whenever `DefaultValue` differs from it
+  (`internal/language/esutil/esutil.go#Initializer`). A class field's
+  initializer follows the same rule
+  (`internal/language/typescript/ast_parser.go#ASTParser.parseField`), so an
+  arrow function field prints its signature; the formatter prints the
+  `Implementation` indented under the field.
 - Structural interface satisfaction
   (`internal/language/typescript/ast_parser.go#ASTParser.analyzeInterfaceSatisfaction`)
   is not called; only an explicit `implements` clause fills `Implements`.

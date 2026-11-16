@@ -128,14 +128,25 @@ export const confPolicies = {
     confCanEdit: (confU: string) => true,
 };
 export const confHandlers = [
-    confHttp.get("/conf", confHandler),
+    confHttp.get("/conf/with/a/path/long/enough/to/pass/the/value/cap/once/joined", confHandler),
 ];
 export const confRoles = {
-    confAdmin: "admin",
+    confAdmin: "admin", // a comment is not layout
 } as const;
 export const confStore = confConfigure({
     confReducer: confRoot,
 });
+export class ConfFields {
+    confOnEvent = (confEvent: string): void => {
+        confLogEvent(confEvent);
+    };
+    static confDefaults = {
+        confA: 1,
+    };
+    confTable = [
+        "conf-an-entry-long-enough-to-pass-the-value-cap-of-eighty-characters-on-its-own",
+    ];
+}
 export as namespace ConfLib;
 export = {
     confExportEqA: 'aaaaaaaaaaaaaaaaaaaa',

@@ -85,13 +85,48 @@ func TestTS_ConstTypeAndValue(t *testing.T) {
 	t.Run("multiline", func(t *testing.T) {
 		fld := parseTS(t, "export const cfg: Cfg = {\n  a: 1,\n  b: 2,\n};\n").Children[0].(*ir.DistilledField)
 		assert.Equal(t, "Cfg", fld.Type.Name)
-		assert.Equal(t, "{...}", fld.DefaultValue, "a multi-line initialiser prints elided")
+		assert.Equal(t, "{ a: 1, b: 2 }", fld.DefaultValue, "a multi-line initialiser that fits prints joined")
 		assert.Equal(t, "{\n  a: 1,\n  b: 2,\n}", fld.Implementation, "and whole with --implementation=1")
+	})
+	t.Run("multiline with a comment", func(t *testing.T) {
+		fld := parseTS(t, "export const cfg: Cfg = {\n  a: 1, // one\n  b: 2,\n};\n").Children[0].(*ir.DistilledField)
+		assert.Equal(t, "{...}", fld.DefaultValue, "a comment is not layout: a placeholder")
+		assert.Equal(t, "{\n  a: 1, // one\n  b: 2,\n}", fld.Implementation)
 	})
 	t.Run("too long", func(t *testing.T) {
 		fld := parseTS(t, "export const s = \""+strings.Repeat("x", 100)+"\";\n").Children[0].(*ir.DistilledField)
 		assert.Equal(t, "...", fld.DefaultValue)
 	})
+}
+
+// A class field's initializer follows the rule of a variable's: a function
+// prints its signature, any other value as written, joined or as a
+// placeholder, and the initializer as written is the Implementation when
+// that differs.
+func TestTS_ClassFieldInitializer(t *testing.T) {
+	f := parseTS(t, "export class A {\n  static cfg = {\n    a: 1,\n  };\n  h = (e: Event): void => {\n    go(e);\n  };\n"+
+		"  g = function named(x: number) {\n    return x;\n  };\n  d = debounce((e) => {\n    go(e);\n  }, 300);\n"+
+		"  list = [\n    \""+strings.Repeat("x", 100)+"\",\n  ];\n  short = 1;\n  declare x: number;\n}\n")
+	cls := f.Children[0].(*ir.DistilledClass)
+	fields := map[string]*ir.DistilledField{}
+	for _, c := range cls.Children {
+		if fld, ok := c.(*ir.DistilledField); ok {
+			fields[fld.Name] = fld
+		}
+	}
+	for name, want := range map[string][2]string{
+		"cfg":   {"{ a: 1 }", "{\n    a: 1,\n  }"},
+		"h":     {"(e: Event): void", "(e: Event): void => {\n    go(e);\n  }"},
+		"g":     {"function named(x: number)", "function named(x: number) {\n    return x;\n  }"},
+		"d":     {"debounce((e), 300)", "debounce((e) => {\n    go(e);\n  }, 300)"},
+		"list":  {"[...]", "[\n    \"" + strings.Repeat("x", 100) + "\",\n  ]"},
+		"short": {"1", ""},
+		"x":     {"", ""},
+	} {
+		require.Contains(t, fields, name)
+		assert.Equal(t, want[0], fields[name].DefaultValue, name)
+		assert.Equal(t, want[1], fields[name].Implementation, name)
+	}
 }
 
 func TestTS_PrivateHashField(t *testing.T) {

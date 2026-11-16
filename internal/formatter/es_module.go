@@ -80,15 +80,40 @@ func writeExport(w io.Writer, exp *ir.DistilledExport, indent string) {
 	fmt.Fprintf(w, "%s%s\n", indent, esExportLine(exp))
 }
 
-// renderValue renders the whole expression of a variable or export, which
-// starts on the line of its `=` or `export default`, as renderBody does. A
+// renderValue renders the whole expression of a variable, class field or
+// export, which starts on the line of its `=` or `export default`; indent is
+// the indentation of that line. As in renderBody, the lines in between are
+// indented one level deeper, and when the first line ends with `{`, `[` or
+// `(`, a last line that starts with `}`, `]` or `)` closes it at indent. A
 // string or template literal is printed as written, its lines unmoved: they
 // are its content.
 func renderValue(impl, indent string) string {
 	if strings.HasPrefix(impl, "`") || strings.HasPrefix(impl, "'") || strings.HasPrefix(impl, `"`) {
 		return " " + impl + "\n"
 	}
-	return renderBody(impl, indent)
+	raw := trimBlankEdges(strings.Split(strings.ReplaceAll(impl, "\r\n", "\n"), "\n"))
+	if len(raw) == 0 {
+		return "\n"
+	}
+	var b strings.Builder
+	b.WriteString(" " + strings.TrimSpace(raw[0]) + "\n")
+	rest := raw[1:]
+	closing := ""
+	// The last line closes the bracket the first line opens; in a chain
+	// (`z` on the first line, `.and(` ... `)` below) it closes a line of its
+	// own and is indented with the rest.
+	if first := strings.TrimSpace(raw[0]); len(rest) > 0 && strings.ContainsAny(first[len(first)-1:], "{[(") {
+		if last := strings.TrimSpace(rest[len(rest)-1]); last != "" && strings.ContainsAny(last[:1], "}])") {
+			closing, rest = last, rest[:len(rest)-1]
+		}
+	}
+	for _, l := range dedentLines(rest, indent+"    ") {
+		b.WriteString(l + "\n")
+	}
+	if closing != "" {
+		b.WriteString(indent + closing + "\n")
+	}
+	return b.String()
 }
 
 // esExportLine returns an export statement that declares nothing as the
@@ -185,14 +210,14 @@ func esSpecifier(sym ir.ImportedSymbol) string {
 	return s
 }
 
-// writeInitializer ends the line of a top-level JavaScript or TypeScript
-// variable: ` = <initializer as written>` when the field keeps its
-// Implementation (--implementation=1), else ` = <DefaultValue>`, else
-// nothing.
-func writeInitializer(w io.Writer, field *ir.DistilledField) {
+// writeInitializer ends the line of a JavaScript or TypeScript variable or
+// class field, whose line is indented by indent: ` = <initializer as
+// written>` when the field keeps its Implementation (--implementation=1),
+// else ` = <DefaultValue>`, else nothing.
+func writeInitializer(w io.Writer, field *ir.DistilledField, indent string) {
 	switch {
 	case field.Implementation != "":
-		fmt.Fprint(w, " =", renderValue(field.Implementation, ""))
+		fmt.Fprint(w, " =", renderValue(field.Implementation, indent))
 	case field.DefaultValue != "":
 		fmt.Fprintf(w, " = %s\n", field.DefaultValue)
 	default:

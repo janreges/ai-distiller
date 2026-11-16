@@ -13,23 +13,87 @@ import (
 )
 
 // MaxValueLen is the longest value printed as written: the initializer of a
-// variable, or the expression of `export default` or `export =`, that holds
-// no function (Value). It also caps a placeholder (Placeholder).
+// variable or class field, or the expression of `export default` or `export
+// =`, that is not a function (Value). It also caps a joined value and a
+// placeholder (Placeholder).
 const MaxValueLen = 80
 
-// Value returns how a value that holds no function prints, and whether that
-// is a placeholder: the value as written when it is on one line and at most
-// MaxValueLen long, else its Placeholder.
+// Initializer returns how the initializer of a variable or class field, or
+// the expression of `export default` or `export =`, prints by default, and
+// the initializer as written when that differs, which prints with
+// --implementation=1. A function, or a call that takes one
+// (`forwardRef((props, ref) => ...)`), prints its Signature, without the
+// bodies; any other value prints its Value.
+func Initializer(node *sitter.Node, source []byte) (value, whole string) {
+	if IsFunction(node) || TakesFunction(node) {
+		value = Signature(node, source)
+	} else {
+		value, _ = Value(node, source)
+	}
+	if w := text(node, source); w != value {
+		whole = w
+	}
+	return value, whole
+}
+
+// Value returns how a value that is not a function prints, and whether that
+// differs from the value as written:
+//
+//   - as written, when it is on one line and at most MaxValueLen long;
+//   - joined on one line, when its line breaks are only layout (it holds no
+//     comment, and no string, template or other literal whose content holds
+//     a line break) and the joined value is at most MaxValueLen long: first
+//     with the bodies of the functions in it as written, then, when that is
+//     too long, with them left out as in a Signature
+//     (`{ Articles, Auth, setToken: (_token) }`);
+//   - else its Placeholder.
 func Value(node *sitter.Node, source []byte) (string, bool) {
-	if v := text(node, source); !strings.Contains(v, "\n") && len(v) <= MaxValueLen {
+	v := text(node, source)
+	if !strings.Contains(v, "\n") && len(v) <= MaxValueLen {
 		return v, false
+	}
+	if layoutOnly(node, source) {
+		for _, keepBodies := range []bool{true, false} {
+			if j := joined(node, source, keepBodies); len(j) <= MaxValueLen {
+				return j, true
+			}
+		}
 	}
 	return Placeholder(node, source), true
 }
 
-// Placeholder returns what a value over MaxValueLen or over several lines
-// prints instead of itself, so the reader still sees that there is a value
-// and of which kind:
+// layoutOnly reports whether every line break in node is layout: node holds
+// no comment, and no string, template, regex or other token whose own text
+// holds a line break (a template's substitutions count as its text).
+func layoutOnly(node *sitter.Node, source []byte) bool {
+	switch node.Kind() {
+	case "comment", "html_comment":
+		return false
+	case "string", "template_string", "regex":
+		return !strings.Contains(text(node, source), "\n")
+	}
+	if node.ChildCount() == 0 {
+		return !strings.Contains(text(node, source), "\n")
+	}
+	for i := uint(0); i < node.ChildCount(); i++ {
+		if child := node.Child(i); child != nil && !layoutOnly(child, source) {
+			return false
+		}
+	}
+	return true
+}
+
+// joined returns node on one line, as Signature writes it, with the bodies
+// of the functions in it kept as written when keepBodies is set.
+func joined(node *sitter.Node, source []byte, keepBodies bool) string {
+	s := &signer{source: source, prevEnd: node.StartByte(), keepBodies: keepBodies}
+	s.walk(node)
+	return s.b.String()
+}
+
+// Placeholder returns what a value that Value cannot print on one line within
+// MaxValueLen prints instead of itself, so the reader still sees that there
+// is a value and of which kind:
 //
 //	{ a: 1, ... }                  {...}
 //	[ 1, 2, ... ]                  [...]
@@ -250,14 +314,14 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 // parentheses gets them: `x => x` reads `(x)`) and return type, a function
 // expression its keyword, name, parameters and return type. Comments are
 // left out, and whitespace that holds a line break becomes one space (none
-// after `(`, `[` or `<`, before `)`, `]`, `>`, `,` or `;`, and a trailing
-// comma before a closing bracket goes), so the result is one line. Strings
-// and template literals are kept verbatim, except one that spans lines: it
-// reads three dots between its own quote characters, so the signature stays
-// on one line. In the signature of a call
-// that takes a function (TakesFunction), an object literal passed to a
-// call, at any depth, reads `{...}` when its own signature is longer than
-// MaxValueLen.
+// after `(`, `[` or `<`, before `)`, `]`, `>`, `,`, `;` or the `.` or `?.`
+// of a member access, or between the children of a JSX element, and a
+// trailing comma before a closing bracket goes), so the result is one line.
+// Strings and template literals are kept verbatim, except one that spans
+// lines: it reads three dots between its own quote characters, so the
+// signature stays on one line. In the signature of a call that takes a
+// function (TakesFunction), an object literal passed to a call, at any
+// depth, reads `{...}` when its own signature is longer than MaxValueLen.
 //
 //	forwardRef<B, P>(({ a = 1, ...rest }, ref) => { ... })
 //	  -> forwardRef<B, P>(({ a = 1, ...rest }, ref))
@@ -277,6 +341,11 @@ type signer struct {
 	// elideObjects: an object literal argument longer than MaxValueLen
 	// reads {...}.
 	elideObjects bool
+	// keepBodies: function bodies are written, not left out (joined).
+	keepBodies bool
+	// tight: a line break before the next token is no whitespace at all,
+	// as between the children of a JSX element.
+	tight bool
 }
 
 func (s *signer) walk(node *sitter.Node) {
@@ -302,6 +371,7 @@ func (s *signer) walk(node *sitter.Node) {
 		return
 	}
 	cut, isFn := bodyStart(node)
+	isFn = isFn && !s.keepBodies
 	// `x => ...` without parentheses: its parameter list reads `(x)`, so the
 	// function stays recognisable once its body is gone.
 	var bare *sitter.Node
@@ -329,6 +399,11 @@ func (s *signer) walk(node *sitter.Node) {
 		if s.elideObjects && node.Kind() == "arguments" && child.Kind() == "object" && len(Signature(child, s.source)) > MaxValueLen {
 			s.emit("{...}", child.StartByte(), child.EndByte())
 			continue
+		}
+		// JSX drops whitespace that holds a line break between the
+		// children of an element, so such a break joins without a space.
+		if node.Kind() == "jsx_element" && i > 0 {
+			s.tight = true
 		}
 		s.walk(child)
 	}
@@ -378,6 +453,7 @@ func (s *signer) emit(text string, start, end uint) {
 	s.b.WriteString(text)
 	s.prevEnd = end
 	s.broken = false
+	s.tight = false
 }
 
 // writeBreak writes the separator for a line break or a left-out part
@@ -391,9 +467,11 @@ func (s *signer) writeBreak(next string) {
 		s.b.WriteString(out)
 	}
 	switch {
+	case s.tight:
 	case strings.HasSuffix(out, "(") || strings.HasSuffix(out, "[") || strings.HasSuffix(out, "<"):
 	case strings.HasPrefix(next, ")") || strings.HasPrefix(next, "]") || next == ">":
 	case strings.HasPrefix(next, ",") || strings.HasPrefix(next, ";"):
+	case next == "." || next == "?.": // a chain broken before its member access
 	default:
 		s.b.WriteString(" ")
 	}
@@ -411,10 +489,11 @@ func (s *signer) writeBreak(next string) {
 //	export = <expression>           Value (TypeScript)
 //	export as namespace Lib         Namespace (TypeScript)
 //
-// The Value of `export default` or `export =` is the expression's Signature
-// when it is a function or a call that takes one, else its Value: as written
-// when short and on one line, else a placeholder (`export default {...}`).
-// Implementation is the expression as written when that differs from Value.
+// The Value of `export default` or `export =` is the expression's
+// Initializer: its Signature when it is a function or a call that takes one,
+// else its Value (as written or joined when short, else a placeholder such
+// as `export default {...}`). Implementation is the expression as written
+// when that differs from Value.
 func Export(node *sitter.Node, source []byte) *ir.DistilledExport {
 	if node.ChildByFieldName("declaration") != nil {
 		return nil
@@ -492,14 +571,7 @@ func Export(node *sitter.Node, source []byte) *ir.DistilledExport {
 // exportValue sets exp.Value and exp.Implementation for value, the
 // expression of `export default` or `export =`.
 func exportValue(exp *ir.DistilledExport, value *sitter.Node, source []byte) {
-	if IsFunction(value) || TakesFunction(value) {
-		exp.Value = Signature(value, source)
-	} else {
-		exp.Value, _ = Value(value, source)
-	}
-	if whole := text(value, source); whole != exp.Value {
-		exp.Implementation = whole
-	}
+	exp.Value, exp.Implementation = Initializer(value, source)
 }
 
 // LocalNames returns the names of this file that exp exports: the names of

@@ -360,7 +360,7 @@ func (f *TypeScriptFormatter) formatField(w io.Writer, field *ir.DistilledField,
 		if field.Type != nil && field.Type.Name != "" {
 			fmt.Fprintf(w, ": %s", field.Type.Name)
 		}
-		writeInitializer(w, field)
+		writeInitializer(w, field, "")
 	} else {
 		// Class field - use visibility keywords
 		visKeyword := f.getTypeScriptVisibilityKeyword(field.Visibility)
@@ -381,10 +381,7 @@ func (f *TypeScriptFormatter) formatField(w io.Writer, field *ir.DistilledField,
 		if field.Type != nil && field.Type.Name != "" {
 			fmt.Fprintf(w, ": %s", field.Type.Name)
 		}
-		if field.DefaultValue != "" {
-			fmt.Fprintf(w, " = %s", field.DefaultValue)
-		}
-		fmt.Fprintln(w)
+		writeInitializer(w, field, "    ")
 	}
 
 	return nil

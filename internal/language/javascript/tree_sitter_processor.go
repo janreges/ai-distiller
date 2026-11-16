@@ -750,12 +750,14 @@ func (p *TreeSitterProcessor) processField(node *sitter.Node, file *ir.Distilled
 			field.Name = p.getNodeText(child)
 			field.Visibility = ir.VisibilityPrivate
 
-		default:
-			// Initializer expression
-			if child.Kind() != "=" && field.DefaultValue == "" {
-				field.DefaultValue = p.getNodeText(child)
-			}
 		}
+	}
+	// The initializer follows the rule of a variable's
+	// (esutil.Initializer): a function prints its signature, any other value
+	// as written, joined or as a placeholder; --implementation=1 prints it
+	// whole.
+	if value := node.ChildByFieldName("value"); value != nil {
+		field.DefaultValue, field.Implementation = esutil.Initializer(value, p.source)
 	}
 
 	if isStatic {
@@ -999,21 +1001,13 @@ func (p *TreeSitterProcessor) processVariableDeclarator(node *sitter.Node, file 
 
 			p.addNode(file, parent, fn)
 			return
-		} else if esutil.TakesFunction(child) {
-			// forwardRef((props, ref) => ...): the call with the
-			// signatures of its function arguments; the whole
-			// initializer is the implementation.
-			field.DefaultValue = esutil.Signature(child, p.source)
-			field.Implementation = p.getNodeText(child)
-		} else {
-			// As written when short and on one line, else a placeholder
-			// of its kind ({...}, [...], createStore(...), ...) with the
-			// whole initializer as the implementation.
-			var elided bool
-			if field.DefaultValue, elided = esutil.Value(child, p.source); elided {
-				field.Implementation = p.getNodeText(child)
-			}
 		}
+		// forwardRef((props, ref) => ...) prints the call with the
+		// signatures of its function arguments; any other value as written
+		// or joined when short, else a placeholder of its kind ({...},
+		// [...], createStore(...), ...); the whole initializer is the
+		// implementation.
+		field.DefaultValue, field.Implementation = esutil.Initializer(child, p.source)
 	}
 
 	p.addNode(file, parent, field)

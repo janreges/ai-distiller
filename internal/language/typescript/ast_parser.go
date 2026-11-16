@@ -929,19 +929,12 @@ func (p *ASTParser) parseField(node *sitter.Node) *ir.DistilledField {
 		}
 	}
 
-	// Look for field initializer (e.g., = null)
-	for i := 0; i < int(node.ChildCount()); i++ {
-		child := node.Child(uint(i))
-		if child != nil && child.Kind() == "=" {
-			// Next child should be the initializer value
-			if i+1 < int(node.ChildCount()) {
-				valueNode := node.Child(uint(i + 1))
-				if valueNode != nil {
-					field.DefaultValue = p.nodeText(valueNode)
-				}
-			}
-			break
-		}
+	// The initializer follows the rule of a variable's
+	// (esutil.Initializer): a function prints its signature, any other value
+	// as written, joined or as a placeholder; --implementation=1 prints it
+	// whole.
+	if value := node.ChildByFieldName("value"); value != nil {
+		field.DefaultValue, field.Implementation = esutil.Initializer(value, p.source)
 	}
 
 	return field
@@ -1315,13 +1308,12 @@ func (p *ASTParser) typeFromAnnotation(node *sitter.Node) *ir.TypeRef {
 
 // parseVariableDeclaration parses variable declarations. A const or variable
 // initialised with an arrow function and without a type annotation is a
-// function. Any other variable is a field; when its initializer is a function
+// function. Any other variable is a field whose DefaultValue and
+// Implementation are esutil.Initializer's: the signature of a function
 // expression, a typed arrow function or a call that takes a function
-// (`forwardRef((props, ref) => ...)`), the field's DefaultValue is the
-// initializer's signature (esutil.Signature) and its Implementation the
-// initializer as written. Any other initializer is esutil.Value: as written
-// when short and on one line, else a placeholder, with the initializer as
-// written as the Implementation.
+// (`forwardRef((props, ref) => ...)`), else the value as written or joined
+// when short, else a placeholder; the Implementation is the initializer as
+// written when that differs.
 func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool) []ir.DistilledNode {
 	var nodes []ir.DistilledNode
 	// The keyword as written: const is final, let and var are their own.
@@ -1399,22 +1391,12 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 				field.Type = p.typeFromAnnotation(typeAnnotation)
 			}
 
-			// A function, or a call that takes one, keeps its signature and
-			// its full text.
-			switch {
-			case value == nil:
-			case esutil.IsFunction(value) || esutil.TakesFunction(value):
-				field.DefaultValue = esutil.Signature(value, p.source)
-				field.Implementation = p.nodeText(value)
-			default:
-				// A short single-line initialiser prints as written. A longer
-				// one prints a placeholder of its kind ({...}, [...],
-				// configureStore(...), ...) so the reader still sees that the
-				// variable has a value, and --implementation=1 prints it whole.
-				var elided bool
-				if field.DefaultValue, elided = esutil.Value(value, p.source); elided {
-					field.Implementation = p.nodeText(value)
-				}
+			// A function, or a call that takes one, prints its signature; a
+			// short value prints as written or joined, a longer one a
+			// placeholder of its kind ({...}, [...], configureStore(...),
+			// ...); --implementation=1 prints it whole.
+			if value != nil {
+				field.DefaultValue, field.Implementation = esutil.Initializer(value, p.source)
 			}
 
 			nodes = append(nodes, field)

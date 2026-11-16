@@ -67,6 +67,18 @@ export function ConfJsxView() {
 }
 export const confShape = { confA: 1, confB: "x" };
 export const confJsMap = {
-    confKey: 1,
+    confKey: 1, // a comment is not layout
     confRun(confArg) { return confArg; },
 };
+export const confJsJoined = {
+    confA: 1,
+    confB: "x",
+};
+export class ConfFields {
+    confOnEvent = (confEvent) => {
+        confLogEvent(confEvent);
+    };
+    static confDefaults = {
+        confA: 1,
+    };
+}

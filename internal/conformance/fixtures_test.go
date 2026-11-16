@@ -85,13 +85,22 @@ var fixtures = []fixture{
 		check{Cap: "export-value-implementation", Flags: []string{"--implementation=1"},
 			Contains: []string{"export = {\n    confExportEqA: 'aaaaaaaaaaaaaaaaaaaa',\n"}},
 		check{Cap: "const-value-placeholder", Contains: []string{
-			"export const confPolicies = {...}\n",
 			"export const confHandlers = [...]\n",
-			"export const confRoles = {...} as const\n",
-			"export const confStore = confConfigure(...)\n"}},
+			"export const confRoles = {...} as const\n"}},
+		check{Cap: "const-value-joined", Contains: []string{
+			"export const confPolicies = { confCanEdit: (confU: string) => true }\n",
+			"export const confStore = confConfigure({ confReducer: confRoot })\n"}},
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confPolicies = {\n    confCanEdit: (confU: string) => true,\n}\n",
 			"export const confStore = confConfigure({\n    confReducer: confRoot,\n})\n"}},
+		check{Cap: "class-field-value", Contains: []string{
+			"    public confOnEvent = (confEvent: string): void\n",
+			"    public static confDefaults = { confA: 1 }\n",
+			"    public confTable = [...]\n"},
+			NotContains: []string{"confLogEvent"}},
+		check{Cap: "class-field-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
+			"    public confOnEvent = (confEvent: string): void => {\n        confLogEvent(confEvent);\n    }\n",
+			"    public static confDefaults = {\n        confA: 1,\n    }\n"}},
 		check{Cap: "wrapper-call-long-object-argument", Contains: []string{`export const confCtor = confMake("ConfCtor", (confInst), {...})`}},
 		check{Cap: "export-import-require", Contains: []string{"export import confReq = require('conf-req')"}},
 		check{Cap: "import-names-with-dollar", Contains: []string{
@@ -205,8 +214,16 @@ var fixtures = []fixture{
 			"export const confShape = { confA: 1, confB: \"x\" }\n",
 			"export const confJsMap = {...}\n"},
 			NotContains: []string{"{ confA, confB }", "confRun"}},
+		check{Cap: "const-value-joined", Contains: []string{"export const confJsJoined = { confA: 1, confB: \"x\" }\n"}},
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
-			"export const confJsMap = {\n    confKey: 1,\n    confRun(confArg) { return confArg; },\n}\n"}})},
+			"export const confJsMap = {\n    confKey: 1, // a comment is not layout\n    confRun(confArg) { return confArg; },\n}\n"}},
+		check{Cap: "class-field-value", Contains: []string{
+			"    confOnEvent = (confEvent)\n",
+			"    static confDefaults = { confA: 1 }\n"},
+			NotContains: []string{"confLogEvent"}},
+		check{Cap: "class-field-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
+			"    confOnEvent = (confEvent) => {\n        confLogEvent(confEvent);\n    }\n",
+			"    static confDefaults = {\n        confA: 1,\n    }\n"}})},
 	{Lang: "go", File: "go/sample.go", Checks: append(standard(markers{
 		Public:    []string{"ConfWidget", "ConfField", "ConfPublic", "ConfOther"},
 		Private:   []string{"confPrivate"},

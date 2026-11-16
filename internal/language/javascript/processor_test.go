@@ -469,16 +469,63 @@ func TestJS_WrapperConst(t *testing.T) {
 // placeholder of its kind with the whole initializer as the implementation;
 // an object literal never prints its keys alone.
 func TestJS_ConstantValue(t *testing.T) {
-	f := parseJS(t, "const p = { a: 1, b: 'x' };\nconst q = {\n  a: 1,\n  run(x) { return x; },\n};\nconst s = createStore(\n  reducer,\n);\n")
-	p := f.Children[0].(*ir.DistilledField)
-	assert.Equal(t, "{ a: 1, b: 'x' }", p.DefaultValue)
-	assert.Equal(t, "", p.Implementation)
-	q := f.Children[1].(*ir.DistilledField)
-	assert.Equal(t, "{...}", q.DefaultValue)
-	assert.Equal(t, "{\n  a: 1,\n  run(x) { return x; },\n}", q.Implementation)
-	s := f.Children[2].(*ir.DistilledField)
-	assert.Equal(t, "createStore(...)", s.DefaultValue)
-	assert.Equal(t, "createStore(\n  reducer,\n)", s.Implementation)
+	long := strings.Repeat("x", 80)
+	f := parseJS(t, "const p = { a: 1, b: 'x' };\nconst q = {\n  a: 1,\n  run(x) { return x; },\n};\nconst s = createStore(\n  reducer,\n);\n"+
+		"const l = createStore(\n  "+long+",\n);\nconst c = {\n  a: 1, // one\n};\n")
+	value := func(i int) (string, string) {
+		fld := f.Children[i].(*ir.DistilledField)
+		return fld.DefaultValue, fld.Implementation
+	}
+	for i, want := range [][2]string{
+		{"{ a: 1, b: 'x' }", ""},
+		// Over several lines only by layout and short once joined: joined.
+		{"{ a: 1, run(x) { return x; } }", "{\n  a: 1,\n  run(x) { return x; },\n}"},
+		{"createStore(reducer)", "createStore(\n  reducer,\n)"},
+		// Too long once joined, or holding a comment: a placeholder.
+		{"createStore(...)", "createStore(\n  " + long + ",\n)"},
+		{"{...}", "{\n  a: 1, // one\n}"},
+	} {
+		got, impl := value(i)
+		assert.Equal(t, want[0], got, i)
+		assert.Equal(t, want[1], impl, i)
+	}
+}
+
+// A class field's initializer follows the rule of a variable's: a function
+// prints its signature, any other value as written, joined or as a
+// placeholder, and the initializer as written is the Implementation when
+// that differs. A decorator is not the initializer.
+func TestJS_ClassFieldInitializer(t *testing.T) {
+	long := strings.Repeat("x", 100)
+	f := parseJS(t, "class A {\n  static cfg = {\n    a: 1,\n  };\n  h = (e) => {\n    go(e);\n  };\n"+
+		"  g = async function named(x) {\n    return x;\n  };\n  d = debounce((e) => {\n    go(e);\n  }, 300);\n"+
+		"  list = [\n    '"+long+"',\n  ];\n  short = 1;\n  bare;\n}\n")
+	var cls *ir.DistilledClass
+	for _, c := range f.Children {
+		if k, ok := c.(*ir.DistilledClass); ok {
+			cls = k
+		}
+	}
+	require.NotNil(t, cls)
+	fields := map[string]*ir.DistilledField{}
+	for _, c := range cls.Children {
+		if fld, ok := c.(*ir.DistilledField); ok {
+			fields[fld.Name] = fld
+		}
+	}
+	for name, want := range map[string][2]string{
+		"cfg":   {"{ a: 1 }", "{\n    a: 1,\n  }"},
+		"h":     {"(e)", "(e) => {\n    go(e);\n  }"},
+		"g":     {"async function named(x)", "async function named(x) {\n    return x;\n  }"},
+		"d":     {"debounce((e), 300)", "debounce((e) => {\n    go(e);\n  }, 300)"},
+		"list":  {"[...]", "[\n    '" + long + "',\n  ]"},
+		"short": {"1", ""},
+		"bare":  {"", ""},
+	} {
+		require.Contains(t, fields, name)
+		assert.Equal(t, want[0], fields[name].DefaultValue, name)
+		assert.Equal(t, want[1], fields[name].Implementation, name)
+	}
 }
 
 // A variable whose value is a plain name keeps its own name.

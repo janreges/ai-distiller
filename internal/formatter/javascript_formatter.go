@@ -245,7 +245,7 @@ func (f *JavaScriptFormatter) formatField(w io.Writer, field *ir.DistilledField,
 			fmt.Fprintf(w, ": %s", field.Type.Name)
 		}
 
-		writeInitializer(w, field)
+		writeInitializer(w, field, "")
 	} else {
 		// Class field
 		prefixParts := []string{}
@@ -264,12 +264,7 @@ func (f *JavaScriptFormatter) formatField(w io.Writer, field *ir.DistilledField,
 			fmt.Fprintf(w, ": %s", field.Type.Name)
 		}
 
-		// Add default value
-		if field.DefaultValue != "" {
-			fmt.Fprintf(w, " = %s", field.DefaultValue)
-		}
-
-		fmt.Fprintln(w)
+		writeInitializer(w, field, indentStr)
 	}
 
 	return nil

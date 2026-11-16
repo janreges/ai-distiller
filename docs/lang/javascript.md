@@ -18,7 +18,7 @@ The text format aims to provide AI systems with a complete understanding of avai
 
 - Public API surface (exported functions, classes, methods)
 - Function and method signatures with parameter names
-- Constants with their value when it is short, else a placeholder of its kind (`{...}`, `[...]`, `createStore(...)`)
+- Constants and class fields with their value when it is short, joined on one line when it spans lines only by layout and fits, else a placeholder of its kind (`{...}`, `[...]`, `createStore(...)`)
 - Module imports and exports
 
 This gives AI systems enough context to understand what functionality is available and how to use it, without overwhelming them with implementation details.
@@ -74,37 +74,64 @@ The parser supports modern JavaScript features including:
 ### Constant Values
 
 A variable's value prints as written when it is on one line and at most 80
-characters long. A longer value, or one written over several lines, prints a
-placeholder of its kind, so the reader still sees that the variable has a
-value and what it is; `--implementation=1` prints the whole value. TypeScript
-uses the same rule.
+characters long. A value written over several lines prints joined on one line
+when its line breaks are only layout and the joined value fits 80 characters;
+when it does not fit, the bodies of the functions in it are left out, as in a
+signature. A value that still does not fit, or that holds a comment or a
+string or template spanning lines, prints a placeholder of its kind, so the
+reader still sees that the variable has a value and what it is.
+`--implementation=1` prints the whole value. A class field follows the same
+rule, and a field that holds a function prints its signature without the
+body. TypeScript uses the same rule.
 
 ```javascript
 const RETRIES = 3;
 const limits = { min: 1, max: 10 };
-const api = {
-  name: 'MyAPI',
-  getData(id) { ... },
-};
 const routes = [
   '/home',
   '/login',
 ];
+const api = {
+  name: 'MyAPI',
+  getData(id) { return fetch(`/api/${id}`); },
+  setToken: _token => { token = _token; },
+};
+const menu = [
+  { path: '/home', title: 'Home', icon: 'house' },
+  { path: '/login', title: 'Log in', icon: 'key' },
+];
 const store = configureStore({
-  reducer: rootReducer,
+  reducer: rootReducer, // all slices
 });
 const cache = new Map([
-  ['a', 1],
+  ['alpha', 1], ['beta', 2], ['gamma', 3], ['delta', 4], ['epsilon', 5], ['zeta', 6],
 ]);
+class Session {
+  static defaults = {
+    ttl: 3600,
+  };
+  onExpire = (reason) => {
+    logout(reason);
+  };
+}
 ```
 
-Distills to:
-- `const RETRIES = 3`
-- `const limits = { min: 1, max: 10 }`
-- `const api = {...}`
-- `const routes = [...]`
-- `const store = configureStore(...)`
-- `const cache = new Map(...)`
+Distills to (with `--internal=1`, as nothing here is exported):
+
+```
+const RETRIES = 3
+const limits = { min: 1, max: 10 }
+const routes = ['/home', '/login']
+const api = { name: 'MyAPI', getData(id), setToken: (_token) }
+const menu = [...]
+const store = configureStore(...)
+const cache = new Map(...)
+
+class Session {
+    static defaults = { ttl: 3600 }
+    onExpire = (reason)
+}
+```
 
 A call keeps its callee when that is short (`z.object(...).strict()` for a
 chain), a tagged template reads `` styled.div`...` ``, a short `as const` or
@@ -118,12 +145,12 @@ components and callbacks" below).
 - ✅ **Function signatures** with all parameters and default values
 - ✅ **Return types** from JSDoc `@returns` annotations
 - ✅ **Async/generator detection** with proper prefixes for functions and class methods
-- ✅ **Constant values** as written when short and on one line, else a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
+- ✅ **Constant values** as written when short and on one line, joined on one line when they span lines only by layout and fit 80 characters, else a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); a class field follows the same rule, and one that holds a function prints its signature without the body; an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
 - ✅ **ES6 classes** with constructors, methods, getters/setters
 - ✅ **Exported declarations** are printed with their `export` or `export default` keyword, as in TypeScript (`export const createClient = (apiKey)`, `export default class {` for an anonymous class); a class prints with braces, as in TypeScript (`class App extends React.Component {` ... `}`); `module.exports = ...` is shown only with `--comments=1`
 - ✅ **React import kept for JSX** - the unused-import filter keeps the import that binds `React` (`import React from 'react'`, `import * as React from 'react'`) in a file with JSX and in any `.jsx` file: the classic JSX transform compiles `<div />` to `React.createElement('div')`, although the distilled text never names `React`
 - ✅ **Unused-import filter** keeps an import whose name the printed text uses anywhere in the file, also below a later `require(...)` in a printed body; names with `$` (`import $ from 'jquery'`, `obs$`) match as whole names
-- ✅ **Re-exports and export lists** print as written: `export * from './a'`, `export { x, y as z } from './c'`, `export { q }`, `export default Inner`; an `export default` value without a function that is over 80 characters or spans lines prints a placeholder of its kind (`export default {...}`, `export default defineConfig(...)`), and the whole value with `--implementation=1`
+- ✅ **Re-exports and export lists** print as written: `export * from './a'`, `export { x, y as z } from './c'`, `export { q }`, `export default Inner`; an `export default` value without a function that does not fit 80 characters, as written or joined, prints a placeholder of its kind (`export default {...}`, `export default defineConfig(...)`), and the whole value with `--implementation=1`
 - ✅ **Generator functions** print `function* name()` (`async function* name()`), generator methods `*name()` (`async *name()`, `static *name()`)
 - ✅ **JSDoc type extraction** for parameters, return values and variables (`@type`)
 - ✅ **Private members** detection: `#private` names, and class members whose name starts with `_` unless their JSDoc says `@public`
@@ -456,7 +483,7 @@ async function processItems(items, callback) {
     
 ```
 <file path="advanced-features.js">
-const baseApi = {...}
+const baseApi = { timeout: 5000, retry: 3 }
 const dataService = {...}
 
 class SecureStore {
