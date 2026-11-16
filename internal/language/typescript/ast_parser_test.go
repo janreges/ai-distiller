@@ -28,6 +28,37 @@ func TestTS_Namespace(t *testing.T) {
 	assert.Equal(t, ir.VisibilityInternal, ns.Children[1].(*ir.DistilledFunction).Visibility)
 }
 
+// A namespace keeps the keywords written before it: `export`, `declare`,
+// both, or none; `declare global { ... }` is a namespace named global with
+// its members, all public.
+func TestTS_NamespaceModifiersAndGlobal(t *testing.T) {
+	f := parseTS(t, "export namespace A {}\nnamespace B {}\ndeclare namespace C {}\nexport declare namespace D {}\ndeclare module \"e\" {}\n"+
+		"declare global {\n  interface Window { app: App }\n  var __DEV__: boolean;\n  namespace NodeJS { interface Env { A: string } }\n}\n")
+	require.Len(t, f.Children, 6)
+	mods := func(i int) []ir.Modifier { return f.Children[i].(*ir.DistilledPackage).Modifiers }
+	assert.Equal(t, []ir.Modifier{ir.ModifierExport}, mods(0))
+	assert.Empty(t, mods(1))
+	assert.Equal(t, []ir.Modifier{ir.ModifierDeclare}, mods(2))
+	assert.Equal(t, []ir.Modifier{ir.ModifierExport, ir.ModifierDeclare}, mods(3))
+	assert.Equal(t, []ir.Modifier{ir.ModifierDeclare}, mods(4))
+	for i := 0; i < 5; i++ {
+		assert.Nil(t, f.Children[i].(*ir.DistilledPackage).Extensions, "only declare global is marked")
+	}
+
+	global := f.Children[5].(*ir.DistilledPackage)
+	assert.Equal(t, "global", global.Name)
+	assert.Equal(t, []ir.Modifier{ir.ModifierDeclare}, global.Modifiers)
+	require.NotNil(t, global.Extensions)
+	assert.True(t, global.Extensions.TypeScript.IsGlobal)
+	require.Len(t, global.Children, 3)
+	assert.Equal(t, ir.VisibilityPublic, global.Children[0].(*ir.DistilledInterface).Visibility)
+	assert.Equal(t, ir.VisibilityPublic, global.Children[1].(*ir.DistilledField).Visibility)
+	nodeJS := global.Children[2].(*ir.DistilledPackage)
+	assert.Equal(t, "NodeJS", nodeJS.Name)
+	assert.Empty(t, nodeJS.Modifiers, "no keyword was written before the nested namespace")
+	assert.Equal(t, ir.VisibilityPublic, nodeJS.Children[0].(*ir.DistilledInterface).Visibility)
+}
+
 func TestTS_AmbientModule(t *testing.T) {
 	f := parseTS(t, "declare module \"conf-x\" {\n  export function g(a: number): void;\n}\n")
 	ns := f.Children[0].(*ir.DistilledPackage)

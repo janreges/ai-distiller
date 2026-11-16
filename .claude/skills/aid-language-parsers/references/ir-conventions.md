@@ -15,7 +15,7 @@ declaration, so a parser has to fill them.
 | Node | Holds children | Main fields |
 |---|---|---|
 | `DistilledFile` | yes (`Children`, JSON `nodes`) | `Path`, `Language`, `Version`, `Errors` (`DistilledError`: `Message`, `Severity`) |
-| `DistilledPackage` | yes | `Name` |
+| `DistilledPackage` | yes | `Name`; `Modifiers` (TypeScript: `export` and `declare` written before a namespace) |
 | `DistilledImport` | no | `ImportType` (`import`, `from`, `require`, `alias`, `use`, `include`, `namespace`, ...), `Module`, `Symbols` (`Name`, `Alias`, `IsType`; in JavaScript and TypeScript a default import is `Name` `default` with the local name as `Alias`, a namespace import `*` with its alias), `IsType`, `IsExport` (TypeScript `export import G = ns.H` and `export import x = require('m')`) |
 | `DistilledExport` | no | JavaScript and TypeScript only: an export statement that declares nothing. `Module` (empty for names of the file), `Symbols` (as an import's; `*` re-exports everything), `Value` (the expression of `export default` or `export =`: function bodies left out, or as written when short and on one line, else a placeholder such as `{...}`), `Implementation` (that expression as written when it differs from `Value`; kept only with `--implementation=1`), `IsDefault`, `IsType`, `Namespace` (TypeScript `export as namespace Lib`). Public API: `--imports=0` keeps it, `--public=0` removes it |
 | `DistilledClass` | yes | `Name`, `Visibility`, `Modifiers`, `Decorators`, `TypeParams`, `Extends`, `Implements`, `Mixins`, `Deprecated`, `Description`, `APIDocblock` |
@@ -121,17 +121,19 @@ flags it stays: a C# namespace holding only an internal class prints
 `namespace N;`.
 
 `Extensions` carries language-specific data (`internal/ir/types.go#NodeExtensions`).
-On the live path only Java (`Extensions.Java`), PHP (`Extensions.PHP`) and
-Rust (`Extensions.Rust`: `IsUnsafe`, the `ABI` of an `extern` function, the
+On the live path Java (`Extensions.Java`), PHP (`Extensions.PHP`), Rust
+(`Extensions.Rust`: `IsUnsafe`, the `ABI` of an `extern` function, the
 `VisibilityPath` of `pub(in path)`, a tuple struct's arity, the number of
-private named fields of a struct or union and a header's `where` clause) set it.
+private named fields of a struct or union and a header's `where` clause),
+JavaScript (`IsFunctionExpression`, a file's `HasJSX`) and TypeScript (a
+file's `HasJSX`, `IsGlobal` on the package of `declare global`) set it.
 
 ## Encoded differently per language
 
 | Language | Namespace or module | Methods outside their type | `Implementation` text |
 |---|---|---|---|
 | python | none: the file is the module | none: methods are children of the class | body after the docstring, without the `def` line |
-| typescript | `DistilledPackage` with children (`namespace`, `module`, `declare module`) | none | body with braces |
+| typescript | `DistilledPackage` with children (`namespace`, `module`, `declare module`, `declare global`) and its `export` and `declare` as `Modifiers` | none | body with braces |
 | javascript | none | none | body with braces; an arrow function's expression body as is |
 | go | `DistilledPackage` without children (package clause) | every method: file level, receiver as first parameter, modifier `abstract` | body with braces, verbatim |
 | rust | `mod` is a `DistilledClass` with children | in `impl T` / `impl Trait for T` classes, separate from the struct | from `{` to `}`, braces included |

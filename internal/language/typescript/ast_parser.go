@@ -156,15 +156,19 @@ func (p *ASTParser) parseStatement(node *sitter.Node, isExported bool) []ir.Dist
 	case "expression_statement":
 		// `namespace A { ... }` is wrapped in an expression statement.
 		if first := node.NamedChild(0); first != nil && first.Kind() == "internal_module" {
-			if ns := p.parseNamespace(first); ns != nil {
+			if ns := p.parseNamespace(first, isExported); ns != nil {
 				nodes = append(nodes, ns)
 			}
 		}
 	case "internal_module", "module":
-		if ns := p.parseNamespace(node); ns != nil {
+		if ns := p.parseNamespace(node, isExported); ns != nil {
 			nodes = append(nodes, ns)
 		}
 	case "ambient_declaration":
+		if global := p.parseGlobalAugmentation(node); global != nil {
+			nodes = append(nodes, global)
+			break
+		}
 		// `declare ...` wraps the real declaration.
 		for i := 0; i < int(node.NamedChildCount()); i++ {
 			nodes = append(nodes, p.parseStatement(node.NamedChild(uint(i)), isExported)...)
@@ -190,11 +194,12 @@ func (p *ASTParser) parseComment(node *sitter.Node) *ir.DistilledComment {
 }
 
 // parseNamespace parses `namespace X {}` and `declare module "x" {}` into a
-// DistilledPackage whose children are the declarations of the body. In an
+// DistilledPackage whose children are the declarations of the body, with
+// the modifiers `export` (isExported) and `declare` as written. In an
 // ambient namespace or module (one inside a `declare`, such as `declare
 // namespace X {}`, `declare module "x" {}` and the namespaces nested in them)
 // every member is exported without the `export` keyword, so it is public.
-func (p *ASTParser) parseNamespace(node *sitter.Node) *ir.DistilledPackage {
+func (p *ASTParser) parseNamespace(node *sitter.Node, isExported bool) *ir.DistilledPackage {
 	nameNode := node.ChildByFieldName("name")
 	if nameNode == nil {
 		return nil
@@ -203,21 +208,64 @@ func (p *ASTParser) parseNamespace(node *sitter.Node) *ir.DistilledPackage {
 		BaseNode: ir.BaseNode{Location: p.nodeToLocation(node)},
 		Name:     p.nodeText(nameNode),
 	}
-	ambient := insideAmbientDeclaration(node)
-	if body := node.ChildByFieldName("body"); body != nil {
-		for i := 0; i < int(body.NamedChildCount()); i++ {
-			statement := body.NamedChild(uint(i))
-			members := p.parseStatement(statement, false)
-			if ambient {
-				for _, member := range members {
-					makePublic(member)
-				}
-			}
-			pkg.Children = appendStatement(pkg.Children, statement, members)
+	if isExported {
+		pkg.Modifiers = append(pkg.Modifiers, ir.ModifierExport)
+	}
+	if parent := node.Parent(); parent != nil && parent.Kind() == "ambient_declaration" {
+		pkg.Modifiers = append(pkg.Modifiers, ir.ModifierDeclare)
+	}
+	pkg.Children = p.parseNamespaceBody(node.ChildByFieldName("body"), insideAmbientDeclaration(node))
+	return pkg
+}
+
+// parseGlobalAugmentation parses `declare global { ... }`, which adds
+// declarations to the global scope, into a DistilledPackage named "global"
+// with the modifier `declare` and Extensions.TypeScript.IsGlobal; its
+// members are public, as in any ambient declaration. It returns nil for any
+// other ambient declaration.
+func (p *ASTParser) parseGlobalAugmentation(node *sitter.Node) *ir.DistilledPackage {
+	var global, body *sitter.Node
+	for i := uint(0); i < node.ChildCount(); i++ {
+		switch child := node.Child(i); child.Kind() {
+		case "global":
+			global = child
+		case "statement_block":
+			body = child
 		}
 	}
-	publishExportedNames(pkg.Children)
-	return pkg
+	if global == nil || body == nil {
+		return nil
+	}
+	return &ir.DistilledPackage{
+		BaseNode: ir.BaseNode{
+			Location:   p.nodeToLocation(node),
+			Extensions: &ir.NodeExtensions{TypeScript: &ir.TypeScriptExtensions{IsGlobal: true}},
+		},
+		Name:      "global",
+		Modifiers: []ir.Modifier{ir.ModifierDeclare},
+		Children:  p.parseNamespaceBody(body, true),
+	}
+}
+
+// parseNamespaceBody parses the statements of a namespace's body. In an
+// ambient body every member is public.
+func (p *ASTParser) parseNamespaceBody(body *sitter.Node, ambient bool) []ir.DistilledNode {
+	var children []ir.DistilledNode
+	if body == nil {
+		return children
+	}
+	for i := 0; i < int(body.NamedChildCount()); i++ {
+		statement := body.NamedChild(uint(i))
+		members := p.parseStatement(statement, false)
+		if ambient {
+			for _, member := range members {
+				makePublic(member)
+			}
+		}
+		children = appendStatement(children, statement, members)
+	}
+	publishExportedNames(children)
+	return children
 }
 
 // insideAmbientDeclaration reports whether node lies within a `declare`

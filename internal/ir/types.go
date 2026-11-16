@@ -99,6 +99,7 @@ const (
 	ModifierLet         Modifier = "let"      // JavaScript and TypeScript `let` (a `const` is `final`)
 	ModifierVar         Modifier = "var"      // JavaScript and TypeScript `var`
 	ModifierOptional    Modifier = "optional" // TypeScript `?` after a member's name: `email?: string`
+	ModifierDeclare     Modifier = "declare"  // TypeScript `declare` before a namespace or module
 	ModifierAnnotation  Modifier = "annotation"
 	ModifierMacro       Modifier = "macro"
 	ModifierUnion       Modifier = "union"
@@ -194,6 +195,10 @@ type TypeScriptExtensions struct {
 	JavaScriptExtensions
 	IsNamespace bool `json:"is_namespace,omitempty"`
 	IsModule    bool `json:"is_module,omitempty"`
+	// IsGlobal marks the DistilledPackage of `declare global { ... }`, an
+	// augmentation of the global scope, named "global" as TypeScript's own
+	// tree names it; a namespace that is called global is not marked.
+	IsGlobal bool `json:"is_global,omitempty"`
 }
 
 type JavaExtensions struct {

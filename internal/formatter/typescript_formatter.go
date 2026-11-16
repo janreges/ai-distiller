@@ -3,6 +3,7 @@ package formatter
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/janreges/ai-distiller/internal/ir"
@@ -66,15 +67,24 @@ func (f *TypeScriptFormatter) formatNode(w io.Writer, node ir.DistilledNode, ind
 	}
 }
 
-// formatNamespace prints `namespace X {` or `declare module "x" {` and the
+// formatNamespace prints `namespace X {`, `declare module "x" {` or
+// `declare global {`, after `export` and `declare` as written, and the
 // members indented one level deeper than the namespace itself.
 func (f *TypeScriptFormatter) formatNamespace(w io.Writer, pkg *ir.DistilledPackage, indent int) error {
 	pad := strings.Repeat("    ", indent)
-	keyword := "namespace"
-	if strings.HasPrefix(pkg.Name, `"`) || strings.HasPrefix(pkg.Name, "'") {
-		keyword = "declare module"
+	head := esExportPrefix(pkg.Modifiers)
+	if slices.Contains(pkg.Modifiers, ir.ModifierDeclare) {
+		head += "declare "
 	}
-	fmt.Fprintf(w, "%s%s %s {\n", pad, keyword, pkg.Name)
+	switch {
+	case pkg.Extensions != nil && pkg.Extensions.TypeScript != nil && pkg.Extensions.TypeScript.IsGlobal:
+		head += pkg.Name
+	case strings.HasPrefix(pkg.Name, `"`) || strings.HasPrefix(pkg.Name, "'"):
+		head += "module " + pkg.Name
+	default:
+		head += "namespace " + pkg.Name
+	}
+	fmt.Fprintf(w, "%s%s {\n", pad, head)
 	var buf strings.Builder
 	for _, child := range pkg.Children {
 		if err := f.FormatNode(&buf, child, 0); err != nil {

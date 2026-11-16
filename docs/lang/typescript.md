@@ -22,7 +22,7 @@ TypeScript support in AI Distiller is designed to capture the rich type informat
 | **Imports/Exports** | ✅ Full | Imports as written (`import D, { A, B as C } from './m'`, `import type`, `import * as ns`); re-exports and export lists (`export * from './a'`, `export { x as y } from './c'`, `export { q }`, `export default Inner`); `export` and `export default` on declarations; import aliases (`import G = ns.H`, `export import G = ns.H`), `import x = require('m')`, `export import x = require('m')` and `export as namespace Lib` |
 | **Enums** | ✅ Full | Members with their initialisers; `const enum` prints as `enum` |
 | **Decorators** | ⚠️ Partial | Method decorators are printed with their arguments; class and property decorators are dropped |
-| **Namespaces** | ✅ Full | `namespace X {}` and `declare module "x" {}` with their members |
+| **Namespaces** | ✅ Full | `namespace X {}`, `declare module "x" {}` and `declare global {}` with their members, and `export` and `declare` before them as written |
 | **Parameters** | ✅ Full | As written: destructuring patterns (`{ a, b = 1 }: P`), rest (`...rest: U[]`), optional (`c?: string`), defaults (`d: number = 0`), `this: K` |
 | **Parameter Properties** | ✅ Full | Constructor shorthand syntax becomes fields with their visibility, `readonly` and `?`; the field does not repeat the parameter's default |
 
@@ -34,7 +34,7 @@ TypeScript visibility in AI Distiller follows the language's access modifiers:
 - **Protected**: `protected` keyword
 - **Internal**: Non-exported top-level declarations (module-private), shown with `--internal=1`
 
-The default output therefore shows exported declarations only. A file whose classes and functions are not exported prints nothing without `--internal=1`; the examples below that have no `export` use that flag. In an ambient declaration (`declare namespace`, `declare module "x"`) every member is public.
+The default output therefore shows exported declarations only. A file whose classes and functions are not exported prints nothing without `--internal=1`; the examples below that have no `export` use that flag. In an ambient declaration (`declare namespace`, `declare module "x"`, `declare global`) every member is public.
 
 ## Key Features
 
@@ -454,6 +454,7 @@ class Service {
 14. **Long object arguments in wrapper constants** (✅ Fixed): a constant initialised with a call that takes a function printed every method of an object literal argument, up to 1,320 characters on one line in zod (`core.$constructor<ZodType>("ZodType", (inst, def), { check(...chks), with(...chks), ... })`); an object literal argument longer than 80 characters prints as `{...}`, and the function arguments keep their signatures
 15. **Multi-line literals in signatures** (✅ Fixed): a template literal or a string continued over lines, in a parameter default, a wrapper call or the value of `export default`, printed over several lines and broke the one-line declaration; in a signature it prints as its quotes around three dots (``export function e(t = `...`): void``), and an `export default` or `export =` value without a function that holds one prints a placeholder (item 16)
 16. **Long and multi-line constants and default exports** (✅ Fixed): a constant whose initializer was over 80 characters or spanned lines printed as a bare name (`export const POLICIES`), also with `--implementation=1`, and an `export default` or `export =` value without a function in that case was left out, so the reader could not tell that the value or the default export existed. A value that is short and on one line prints as written; a longer one, or one over several lines, prints a placeholder of its kind: `export const POLICIES = {...}`, `export const handlers = [...]`, `export const store = configureStore(...)`, `export const schema = z.object(...).strict()`, `export const cache = new Map(...)`, `export const ROLES = {...} as const`, `export default {...}`, else `...`. `--implementation=1` prints the whole initializer or value, and jsonl, json-structured and xml carry it as `implementation`
+17. **`export namespace` and `declare global`** (✅ Fixed): `export namespace NS {}` printed as `namespace NS {`, without `export`, and `declare namespace X {}` without `declare`; `declare global { interface Window { app: App } }` was dropped. A namespace prints the keywords written before it (`export namespace NS {`, `declare namespace X {`, `export declare namespace X {`), `declare global {` prints as a block with its members, and jsonl, json-structured and xml carry the keywords as the package's `modifiers`
 
 ### Current Limitations
 

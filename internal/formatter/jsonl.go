@@ -128,7 +128,11 @@ func (f *JSONLFormatter) nodeToJSON(filePath string, node ir.DistilledNode, path
 	// Add node-specific fields
 	switch n := node.(type) {
 	case *ir.DistilledPackage:
-		// Package is already handled by name
+		// The name is the package's; a TypeScript namespace adds the
+		// keywords written before it.
+		if len(n.Modifiers) > 0 {
+			obj["modifiers"] = n.Modifiers
+		}
 
 	case *ir.DistilledImport:
 		obj["import_type"] = n.ImportType

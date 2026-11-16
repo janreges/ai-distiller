@@ -184,6 +184,9 @@ func (f *JSONStructuredFormatter) packageToStructured(n *ir.DistilledPackage) ma
 	pkg := map[string]interface{}{
 		"name": n.Name,
 	}
+	if len(n.Modifiers) > 0 {
+		pkg["modifiers"] = n.Modifiers
+	}
 	f.addCommonFields(pkg, n)
 	return pkg
 }

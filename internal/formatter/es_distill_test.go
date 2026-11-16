@@ -321,3 +321,24 @@ func TestESConstantValuePlaceholders(t *testing.T) {
 		assert.NotContains(t, impl, "export const api = {...}", name)
 	}
 }
+
+// A namespace keeps `export` and `declare` as written, and `declare global`
+// prints as a block with its members.
+func TestESNamespaceKeywordsAndDeclareGlobal(t *testing.T) {
+	src := "export namespace NS {\n  export const a = 1;\n}\nexport declare namespace D {\n  const z: number;\n}\n" +
+		"declare global {\n  interface Window { app: App }\n  var __DEV__: boolean;\n}\nexport {};\n"
+	assert.Equal(t, []string{
+		"export namespace NS {",
+		"    export const a = 1",
+		"}",
+		"export declare namespace D {",
+		"    const z: number",
+		"}",
+		"declare global {",
+		"    interface Window {",
+		"        property app: App",
+		"    }",
+		"    var __DEV__: boolean",
+		"}",
+	}, distillES(t, "global.d.ts", src, esDefault))
+}

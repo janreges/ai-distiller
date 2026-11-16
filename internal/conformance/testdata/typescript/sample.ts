@@ -63,6 +63,9 @@ declare module "conf-ambient" {
 declare namespace ConfDeclared {
     function confDeclaredFn(): void;
 }
+declare global {
+    interface ConfWindow { confApp: string }
+}
 
 export * from "./conf-all";
 export * as confAllNs from "./conf-all-ns";

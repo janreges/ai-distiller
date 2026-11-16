@@ -5,8 +5,12 @@ package ir
 // DistilledPackage represents a package/module declaration
 type DistilledPackage struct {
 	BaseNode
-	Name     string          `json:"name"`
-	Children []DistilledNode `json:"children,omitempty"`
+	Name string `json:"name"`
+	// Modifiers are the keywords written before a TypeScript namespace:
+	// `export` and `declare` (`export declare namespace X`, `declare
+	// module "x"`, `declare global`).
+	Modifiers []Modifier      `json:"modifiers,omitempty"`
+	Children  []DistilledNode `json:"children,omitempty"`
 }
 
 // GetNodeKind implements DistilledNode

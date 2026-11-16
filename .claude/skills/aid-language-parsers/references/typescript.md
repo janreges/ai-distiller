@@ -117,7 +117,14 @@
   filter then keeps the React import.
 - Namespaces: `namespace X {}`, `module X {}` and `declare module "x" {}` are a
   `DistilledPackage` whose `Children` are the declarations of the body
-  (`internal/language/typescript/ast_parser.go#ASTParser.parseNamespace`).
+  (`internal/language/typescript/ast_parser.go#ASTParser.parseNamespace`) and
+  whose `Modifiers` are the keywords written before it, `export` and
+  `declare`; the formatter prints `namespace` for both `namespace X` and
+  `module X`. `declare global { ... }` is a `DistilledPackage` named `global`
+  with the modifier `declare` and `Extensions.TypeScript.IsGlobal`
+  (`internal/language/typescript/ast_parser.go#ASTParser.parseGlobalAugmentation`),
+  printed `declare global {`. A `global { ... }` block inside `declare module
+  "x"` is an `ERROR` node in the grammar and is not read.
 - `Implementation` is the body's `statement_block` text with its braces
   (`{ return; }`).
 - Comments go through `internal/language/commentutil/commentutil.go#StripJSStyle`:
@@ -125,7 +132,8 @@
   carries a file tag (`@file`, `@module`, `@packageDocumentation`, ...) is `Inner`.
   The doc comments of a statement that yields no declaration are dropped
   (`internal/language/commentutil/commentutil.go#AppendStatement`).
-- `Extensions` is not used.
+- `Extensions` holds only `TypeScript.HasJSX` on the file (above) and
+  `TypeScript.IsGlobal` on the package of `declare global`.
 
 ## Unused files
 

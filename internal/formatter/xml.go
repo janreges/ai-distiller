@@ -138,6 +138,7 @@ func (f *XMLFormatter) formatNode(w io.Writer, node ir.DistilledNode, depth int)
 	case *ir.DistilledPackage:
 		fmt.Fprintf(w, "%s<package", indent)
 		f.writeAttr(w, "name", n.Name)
+		f.writeModifiers(w, n.Modifiers)
 		f.writeNodeAttrs(w, n)
 		f.formatNodeChildren(w, ">", "</package>", n.Children, depth)
 

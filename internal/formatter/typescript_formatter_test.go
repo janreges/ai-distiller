@@ -64,8 +64,33 @@ func TestTypeScriptFormatter_Namespace(t *testing.T) {
 	fn := &ir.DistilledFunction{Name: "f", Modifiers: []ir.Modifier{ir.ModifierExport}, Returns: &ir.TypeRef{Name: "void"}}
 	assert.Equal(t, "namespace NS {\n    export function f(): void\n}\n",
 		tsFormat(t, &ir.DistilledPackage{Name: "NS", Children: []ir.DistilledNode{fn}}, 0))
+	declare := []ir.Modifier{ir.ModifierDeclare}
 	assert.Equal(t, "declare module \"x\" {\n    export function f(): void\n}\n",
-		tsFormat(t, &ir.DistilledPackage{Name: `"x"`, Children: []ir.DistilledNode{fn}}, 0))
+		tsFormat(t, &ir.DistilledPackage{Name: `"x"`, Modifiers: declare, Children: []ir.DistilledNode{fn}}, 0))
+	// The keywords before the namespace print as written.
+	assert.Equal(t, "export namespace NS {\n    export function f(): void\n}\n",
+		tsFormat(t, &ir.DistilledPackage{Name: "NS", Modifiers: []ir.Modifier{ir.ModifierExport}, Children: []ir.DistilledNode{fn}}, 0))
+	assert.Equal(t, "export declare namespace NS {\n    export function f(): void\n}\n",
+		tsFormat(t, &ir.DistilledPackage{Name: "NS", Modifiers: []ir.Modifier{ir.ModifierExport, ir.ModifierDeclare}, Children: []ir.DistilledNode{fn}}, 0))
+	// `declare global` has no namespace keyword; a namespace called global
+	// keeps its keyword.
+	global := &ir.DistilledPackage{Name: "global", Modifiers: declare, Children: []ir.DistilledNode{fn},
+		BaseNode: ir.BaseNode{Extensions: &ir.NodeExtensions{TypeScript: &ir.TypeScriptExtensions{IsGlobal: true}}}}
+	assert.Equal(t, "declare global {\n    export function f(): void\n}\n", tsFormat(t, global, 0))
+	assert.Equal(t, "declare namespace global {\n    export function f(): void\n}\n",
+		tsFormat(t, &ir.DistilledPackage{Name: "global", Modifiers: declare, Children: []ir.DistilledNode{fn}}, 0))
+}
+
+// Every structured format shows the keywords before a namespace.
+func TestStructuredFormatsShowNamespaceModifiers(t *testing.T) {
+	file := &ir.DistilledFile{Path: "t.ts", Language: "typescript", Children: []ir.DistilledNode{
+		&ir.DistilledPackage{Name: "NS", Modifiers: []ir.Modifier{ir.ModifierExport, ir.ModifierDeclare}},
+	}}
+	out := structuredOutputs(t, file)
+	assert.Contains(t, out["jsonl"], `{"file":"t.ts","modifiers":["export","declare"],"name":"NS","path":[],"type":"package"}`)
+	assert.Contains(t, out["json-structured"], "\"modifiers\": [\n")
+	assert.Contains(t, out["json-structured"], `"declare"`)
+	assert.Contains(t, out["xml"], `<package name="NS" modifiers="export declare"`)
 }
 
 // tsFormatAll formats sibling nodes with one formatter, as a file is formatted.

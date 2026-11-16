@@ -80,7 +80,7 @@ Fields per kind (`internal/formatter/jsonl.go#JSONLFormatter.nodeToJSON`):
 | `field` | `visibility`, `modifiers`, `field_type`, `default`, `implementation` (a JavaScript or TypeScript variable's whole initializer, with `--implementation=1`) |
 | `type_alias` | `visibility`, `modifiers`, `alias_type` |
 | `comment` | `format`, `text` |
-| `package`, `enum`, `struct`, `raw_content` | nothing beyond the four common keys; an enum has no `visibility` |
+| `package`, `enum`, `struct`, `raw_content` | nothing beyond the four common keys, except `modifiers` on a TypeScript namespace (`export`, `declare`); an enum has no `visibility` |
 
 `triage.sh` of `aid-testing-debugging` uses jsonl as its view of the IR; for a
 field that is not in this table read the `-vvv` dump instead.
@@ -163,7 +163,7 @@ Shape:
   Indented by two spaces.
 - `structure` groups the file's top-level nodes
   (`internal/formatter/json_structured.go#JSONStructuredFormatter.structureNodes`):
-  `packages` (`name`), `imports` (`type`, `module`, `is_type`, `is_export`, `symbols`),
+  `packages` (`name`, `modifiers`), `imports` (`type`, `module`, `is_type`, `is_export`, `symbols`),
   `exports` (`module`, `symbols`, `value`, `implementation`, `is_default`, `is_type`, `namespace`), `classes`
   (`name`, `visibility`, `modifiers`, `extends`, `implements`, `members`),
   `interfaces` (`name`, `visibility`, `modifiers`, `extends`, `members`), `functions`
@@ -202,7 +202,7 @@ Shape:
 - One `<distilled>` root; one `<file path language version>` per file, with
   `<errors>` when there are any and the nodes under `<nodes>`, nested as in the
   IR (`internal/formatter/xml.go#XMLFormatter.formatNode`).
-- Elements: `<package name>`, `<import type module is_type is_export>` with `<symbol name alias is_type>`,
+- Elements: `<package name modifiers>`, `<import type module is_type is_export>` with `<symbol name alias is_type>`,
   `<export module value is_default is_type namespace>` with the same `<symbol>` children
   (or an `<implementation>` child with `--implementation=1`),
   `<class name visibility modifiers>`, `<interface name visibility modifiers>`,
