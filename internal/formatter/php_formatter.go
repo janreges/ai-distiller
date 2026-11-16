@@ -119,14 +119,18 @@ func (f *PHPFormatter) formatClass(class *ir.DistilledClass, indent int) string 
 	isEnum := class.Extensions != nil && class.Extensions.PHP != nil && class.Extensions.PHP.IsEnum
 	isTrait := class.Extensions != nil && class.Extensions.PHP != nil && class.Extensions.PHP.IsTrait
 
-	// Class modifiers (but not for enums or traits)
+	// Class modifiers (but not for enums or traits), in source order:
+	// `readonly final class`, `final readonly class`
 	modifiers := []string{}
 	if !isEnum && !isTrait {
 		for _, mod := range class.Modifiers {
-			if mod == ir.ModifierAbstract {
+			switch mod {
+			case ir.ModifierAbstract:
 				modifiers = append(modifiers, "abstract")
-			} else if mod == ir.ModifierFinal {
+			case ir.ModifierFinal:
 				modifiers = append(modifiers, "final")
+			case ir.ModifierReadonly:
+				modifiers = append(modifiers, "readonly")
 			}
 		}
 	}
@@ -168,11 +172,16 @@ func (f *PHPFormatter) formatClass(class *ir.DistilledClass, indent int) string 
 
 	parts = append(parts, indentStr+classDecl+" {")
 
-	// Format trait usage
-	if len(class.Mixins) > 0 && !isTrait {
-		for _, trait := range class.Mixins {
-			parts = append(parts, fmt.Sprintf("%s    use %s;", indentStr, trait.Name))
+	// Format trait usage: `use A;` per trait, and a statement with a
+	// conflict-resolution block as written, on one line
+	for _, use := range phpTraitUses(class) {
+		if len(use.Rules) == 0 {
+			for _, trait := range use.Traits {
+				parts = append(parts, fmt.Sprintf("%s    use %s;", indentStr, trait))
+			}
+			continue
 		}
+		parts = append(parts, fmt.Sprintf("%s    use %s { %s; }", indentStr, strings.Join(use.Traits, ", "), strings.Join(use.Rules, "; ")))
 	}
 
 	// Format children (methods, properties, etc.)
@@ -231,10 +240,13 @@ func (f *PHPFormatter) formatInterface(intf *ir.DistilledInterface, indent int) 
 
 	parts = append(parts, indentStr+intfDecl+" {")
 
-	// Format children (methods and their comments)
+	// Format children (constants, methods and their comments)
 	parts = append(parts, formatCommentedNodes(intf.Children, "", f.commentWriter(indent+1), func(child ir.DistilledNode) (string, bool) {
-		if fn, ok := child.(*ir.DistilledFunction); ok {
-			return f.formatFunction(fn, indent+1), true
+		switch n := child.(type) {
+		case *ir.DistilledFunction:
+			return f.formatFunction(n, indent+1), true
+		case *ir.DistilledField:
+			return f.formatField(n, indent+1), true
 		}
 		return "", false
 	})...)
@@ -499,7 +511,11 @@ func (f *PHPFormatter) formatField(field *ir.DistilledField, indent int) string 
 		// Add visibility keyword
 		visKeyword := f.getPHPVisibilityKeyword(field.Visibility)
 		if visKeyword != "" {
-			return result + indentStr + visKeyword + " " + fieldDecl
+			fieldDecl = visKeyword + " " + fieldDecl
+		}
+		// `final` comes first, as PSR-12 orders it: `final public const X`
+		if field.Extensions != nil && field.Extensions.PHP != nil && field.Extensions.PHP.FinalConstant {
+			fieldDecl = "final " + fieldDecl
 		}
 		return result + indentStr + fieldDecl
 	}
@@ -641,4 +657,17 @@ func (f *PHPFormatter) formatComment(n *ir.DistilledComment, indent int) string 
 		}
 		return strings.Join(result, "\n")
 	}
+}
+
+// phpTraitUses returns the trait use statements of a class body. A class
+// built without Extensions.PHP.TraitUses gets one plain statement per mixin.
+func phpTraitUses(class *ir.DistilledClass) []ir.PHPTraitUse {
+	if class.Extensions != nil && class.Extensions.PHP != nil && len(class.Extensions.PHP.TraitUses) > 0 {
+		return class.Extensions.PHP.TraitUses
+	}
+	uses := make([]ir.PHPTraitUse, 0, len(class.Mixins))
+	for _, trait := range class.Mixins {
+		uses = append(uses, ir.PHPTraitUse{Traits: []string{trait.Name}})
+	}
+	return uses
 }

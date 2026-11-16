@@ -1202,14 +1202,16 @@ func (p *TreeSitterProcessor) processInterface(node *sitter.Node, file *ir.Disti
 			}
 
 		case "declaration_list":
-			// Interface body - process methods
+			// Interface body: constants and methods
 			for j := 0; j < int(child.ChildCount()); j++ {
 				methodNode := child.Child(uint(j))
 				switch methodNode.Kind() {
+				case "const_declaration":
+					p.processConstant(methodNode, file, intf)
 				case "method_declaration":
 					p.processMethod(methodNode, file, intf)
 				case "comment":
-					if p.commentPrints(child, j, "method_declaration") {
+					if p.commentPrints(child, j, "const_declaration", "method_declaration") {
 						p.processComment(methodNode, file, intf)
 					}
 				}
@@ -1395,18 +1397,22 @@ func (p *TreeSitterProcessor) processEnumCase(node *sitter.Node, file *ir.Distil
 // public.
 func (p *TreeSitterProcessor) processConstant(node *sitter.Node, file *ir.DistilledFile, parent ir.DistilledNode) {
 	visibility := ir.VisibilityPublic
+	final := false
 	typeName := ""
 	if t := node.ChildByFieldName("type"); t != nil {
 		typeName = p.getNodeText(t)
 	}
 	for i := uint(0); i < node.ChildCount(); i++ {
-		if child := node.Child(i); child.Kind() == "visibility_modifier" {
+		switch child := node.Child(i); child.Kind() {
+		case "visibility_modifier":
 			switch strings.ToLower(p.getNodeText(child)) {
 			case "private":
 				visibility = ir.VisibilityPrivate
 			case "protected":
 				visibility = ir.VisibilityProtected
 			}
+		case "final_modifier":
+			final = true
 		}
 	}
 
@@ -1421,6 +1427,9 @@ func (p *TreeSitterProcessor) processConstant(node *sitter.Node, file *ir.Distil
 			}
 			if typeName != "" {
 				field.Type = &ir.TypeRef{Name: typeName}
+			}
+			if final {
+				field.Extensions = &ir.NodeExtensions{PHP: &ir.PHPExtensions{FinalConstant: true}}
 			}
 
 			// Get constant name and value
@@ -1441,18 +1450,38 @@ func (p *TreeSitterProcessor) processConstant(node *sitter.Node, file *ir.Distil
 	}
 }
 
-// processTraitUse processes trait usage in a class
+// processTraitUse processes a `use A, B { ... };` statement in a class, trait
+// or enum body: each trait goes to Mixins, and the statement, with the rules
+// of its conflict-resolution block, to Extensions.PHP.TraitUses.
 func (p *TreeSitterProcessor) processTraitUse(node *sitter.Node, file *ir.DistilledFile, class *ir.DistilledClass) {
-	// Add traits to the class's Mixins field
-	for i := 0; i < int(node.ChildCount()); i++ {
-		child := node.Child(uint(i))
-		if child.Kind() == "qualified_name" || child.Kind() == "name" {
+	var use ir.PHPTraitUse
+	for i := uint(0); i < node.ChildCount(); i++ {
+		child := node.Child(i)
+		switch child.Kind() {
+		case "qualified_name", "name":
 			traitName := p.getNodeText(child)
-			class.Mixins = append(class.Mixins, ir.TypeRef{
-				Name: traitName,
-			})
+			class.Mixins = append(class.Mixins, ir.TypeRef{Name: traitName})
+			use.Traits = append(use.Traits, traitName)
+		case "use_list":
+			// `{ greet as protected traitGreet; A::x insteadof B; }`
+			for j := uint(0); j < child.NamedChildCount(); j++ {
+				rule := child.NamedChild(j)
+				if rule.Kind() == "use_as_clause" || rule.Kind() == "use_instead_of_clause" {
+					use.Rules = append(use.Rules, strings.Join(strings.Fields(p.getNodeText(rule)), " "))
+				}
+			}
 		}
 	}
+	if len(use.Traits) == 0 {
+		return
+	}
+	if class.Extensions == nil {
+		class.Extensions = &ir.NodeExtensions{}
+	}
+	if class.Extensions.PHP == nil {
+		class.Extensions.PHP = &ir.PHPExtensions{}
+	}
+	class.Extensions.PHP.TraitUses = append(class.Extensions.PHP.TraitUses, use)
 }
 
 // processComment processes comments

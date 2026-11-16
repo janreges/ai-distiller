@@ -251,6 +251,22 @@ type PHPExtensions struct {
 	// ReturnsReference marks a function that returns by reference
 	// (`function &f()`).
 	ReturnsReference bool `json:"returns_reference,omitempty"`
+	// FinalConstant marks a class constant declared `final` (PHP 8.1+);
+	// every constant already carries the static and final modifiers.
+	FinalConstant bool `json:"final_constant,omitempty"`
+	// TraitUses are the `use` statements of a class, trait or enum body in
+	// source order; Mixins holds the same traits one by one.
+	TraitUses []PHPTraitUse `json:"trait_uses,omitempty"`
+}
+
+// PHPTraitUse is one `use A, B { ... }` statement of a class body.
+type PHPTraitUse struct {
+	// Traits are the trait names as written.
+	Traits []string `json:"traits"`
+	// Rules are the rules of the conflict-resolution block as written, with
+	// whitespace collapsed and without `;` (`greet as protected traitGreet`,
+	// `A::x insteadof B`).
+	Rules []string `json:"rules,omitempty"`
 }
 
 // FieldOrigin indicates where a field/method was defined

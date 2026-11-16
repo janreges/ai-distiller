@@ -96,3 +96,19 @@ final class ConfDto {
         return conf_helper(Double::for(1), Integer::class);
     }
 }
+
+interface ConfShape {
+    const CONF_UNIT = 'cm';
+    public function confArea(): float;
+}
+
+readonly final class ConfPoint {
+    final public const CONF_FINAL = 1;
+}
+
+class ConfTraitUser {
+    use ConfTraitA, ConfTraitB {
+        confGreet as protected confTraitGreet;
+        ConfTraitA::confX insteadof ConfTraitB;
+    }
+}

@@ -396,5 +396,11 @@ var fixtures = []fixture{
 		check{Cap: "magic-methods", Contains: []string{
 			"    public __call($confMethod, $confArgs)\n",
 			"    public static __callStatic($confMethod, $confArgs)\n",
-			"    public __get($confKey)\n"}})},
+			"    public __get($confKey)\n"}},
+		// Interface constants, class-level readonly, final constants and a
+		// trait use with a conflict-resolution block print as written.
+		check{Cap: "interface-readonly-final-trait-block", Contains: []string{
+			"interface ConfShape {\n    public const CONF_UNIT = 'cm';\n    public confArea(): float\n}\n",
+			"readonly final class ConfPoint {\n    final public const CONF_FINAL = 1;\n}\n",
+			"class ConfTraitUser {\n    use ConfTraitA, ConfTraitB { confGreet as protected confTraitGreet; ConfTraitA::confX insteadof ConfTraitB; }\n}\n"}})},
 }

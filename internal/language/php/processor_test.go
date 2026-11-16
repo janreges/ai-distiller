@@ -742,3 +742,82 @@ class C {
 	all := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludePrivate = true })
 	assert.Contains(t, all, "    private __clone()\n")
 }
+
+// Interface constants, class-level readonly, final constants and a trait use
+// with a conflict-resolution block print as written.
+func TestPHP_InterfaceConstantsReadonlyFinalAndTraitBlocks(t *testing.T) {
+	src := `<?php
+interface HasArea {
+    /** UNIT_DOC */
+    const UNIT = 'cm';
+    public const int SCALE = 10;
+    final public const PRECISION = 2;
+    public function area(): float;
+}
+readonly final class P1 {}
+final readonly class P2 {}
+abstract readonly class P3 {}
+readonly abstract class P4 {}
+readonly class P5 {}
+class Consts {
+    final public const FIN = 5;
+    public final const FIN2 = 6;
+    final protected const FINP = 7;
+    public const PLAIN = 8;
+}
+class UsesTraits {
+    use A, B {
+        greet as protected traitGreet;
+        A::x
+            insteadof B;
+        B::x as bx;
+    }
+    use C, D;
+}
+trait Composed {
+    use A { greet as public hello; }
+    use E;
+}
+enum Status: string {
+    use A, B { A::x insteadof B; }
+    case On = 'on';
+}
+`
+	out := distillPHP(t, src, nil)
+	for _, want := range []string{
+		"interface HasArea {\n    /** UNIT_DOC */\n    public const UNIT = 'cm';\n    public const int SCALE = 10;\n" +
+			"    final public const PRECISION = 2;\n    public area(): float\n}\n",
+		"readonly final class P1 {\n}\n",
+		"final readonly class P2 {\n}\n",
+		"abstract readonly class P3 {\n}\n",
+		"readonly abstract class P4 {\n}\n",
+		"readonly class P5 {\n}\n",
+		"class Consts {\n    final public const FIN = 5;\n    final public const FIN2 = 6;\n    public const PLAIN = 8;\n}\n",
+		"class UsesTraits {\n    use A, B { greet as protected traitGreet; A::x insteadof B; B::x as bx; }\n    use C;\n    use D;\n}\n",
+		"trait Composed {\n    use A { greet as public hello; }\n    use E;\n}\n",
+		"enum Status: string {\n    use A, B { A::x insteadof B; }\n    case On = 'on';\n}\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+	assert.NotContains(t, out, "FINP")
+
+	all := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludePrivate = true })
+	assert.Contains(t, all, "    final protected const FINP = 7;\n")
+
+	// The IR keeps each trait in Mixins and the statements in TraitUses.
+	file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "test.php", processor.DefaultProcessOptions())
+	require.NoError(t, err)
+	var uses *ir.DistilledClass
+	for _, n := range file.Children {
+		if c, ok := n.(*ir.DistilledClass); ok && c.Name == "UsesTraits" {
+			uses = c
+		}
+	}
+	require.NotNil(t, uses)
+	assert.Equal(t, []ir.TypeRef{{Name: "A"}, {Name: "B"}, {Name: "C"}, {Name: "D"}}, uses.Mixins)
+	require.NotNil(t, uses.Extensions)
+	assert.Equal(t, []ir.PHPTraitUse{
+		{Traits: []string{"A", "B"}, Rules: []string{"greet as protected traitGreet", "A::x insteadof B", "B::x as bx"}},
+		{Traits: []string{"C", "D"}},
+	}, uses.Extensions.PHP.TraitUses)
+}

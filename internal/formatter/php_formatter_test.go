@@ -60,3 +60,24 @@ func TestStructuredFormats_ReferenceParameter(t *testing.T) {
 		assert.Contains(t, b.String(), tc.want, name)
 	}
 }
+
+// A class header prints readonly in source order; a class built without
+// TraitUses prints one `use` line per mixin; a final constant prints `final`.
+func TestPHPFormatter_ReadonlyClassTraitUsesAndFinalConstant(t *testing.T) {
+	class := &ir.DistilledClass{
+		Name:       "P",
+		Modifiers:  []ir.Modifier{ir.ModifierReadonly, ir.ModifierFinal},
+		Visibility: ir.VisibilityPublic,
+		Mixins:     []ir.TypeRef{{Name: "A"}, {Name: "B"}},
+		Children: []ir.DistilledNode{&ir.DistilledField{
+			BaseNode:     ir.BaseNode{Extensions: &ir.NodeExtensions{PHP: &ir.PHPExtensions{FinalConstant: true}}},
+			Name:         "X",
+			Visibility:   ir.VisibilityPublic,
+			Modifiers:    []ir.Modifier{ir.ModifierStatic, ir.ModifierFinal},
+			DefaultValue: "1",
+		}},
+	}
+	var b strings.Builder
+	require.NoError(t, NewPHPFormatter().FormatNode(&b, class, 0))
+	assert.Equal(t, "readonly final class P {\n    use A;\n    use B;\n    final public const X = 1;\n}\n", b.String())
+}

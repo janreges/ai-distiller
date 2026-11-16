@@ -43,7 +43,13 @@
 
 - Members are nested in their `DistilledClass` or `DistilledInterface`.
   `extends` goes to `Extends`, `implements` to `Implements`, `use Trait;`
-  inside a class to `Mixins`.
+  inside a class, trait or enum to `Mixins`; each `use` statement also goes
+  to `Extensions.PHP.TraitUses` with the rules of its conflict-resolution
+  block (`internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processTraitUse`),
+  which the formatter prints as written on one line
+  (`use A, B { greet as protected traitGreet; A::x insteadof B; }`).
+- Class modifiers `abstract`, `final` and `readonly` are kept in source order
+  and print in it.
 - A trait is a `DistilledClass` with `Extensions.PHP.IsTrait`.
 - An enum is a `DistilledClass` with the modifier `final` and
   `Extensions.PHP.IsEnum` (backing type in `EnumBackingType`); its header
@@ -53,11 +59,12 @@
   each `case` is a `static` `final` field with `Extensions.PHP.IsEnumCase` and
   the value as `DefaultValue`, constants and methods as in a class, and
   `use Trait;` goes to `Mixins`.
-- Class constants are `static` `final` fields
+- Class, interface and enum constants are `static` `final` fields
   (`internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processConstant`)
   with the declaration's visibility (public without a modifier) and its
   `type` field (`const int X = 1;`), shared by every constant of
-  `private const A = 1, B = 2;`.
+  `private const A = 1, B = 2;`. A constant declared `final` also gets
+  `Extensions.PHP.FinalConstant` and prints `final public const X`.
 - The class docblock is parsed into the class
   (`internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.parseClassDocblock`):
   its text becomes `Description`; `@property`, `@property-read` and

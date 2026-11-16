@@ -12,14 +12,14 @@ PHP support in AI Distiller is designed to extract the essential structure of PH
 
 | Construct | Support Level | Notes |
 |-----------|--------------|-------|
-| **Classes** | ✅ Full | Including abstract, final, readonly (8.2+) |
+| **Classes** | ✅ Full | Including abstract, final and readonly (8.2+), in source order (`readonly final class`) |
 | **Interfaces** | ✅ Full | Multiple inheritance supported |
-| **Traits** | ⚠️ Partial | Printed with the `trait` keyword; a class's `use A, B;` prints as one `use` line per trait; an `{ ... as ... }` conflict-resolution block is not printed |
+| **Traits** | ✅ Full | Printed with the `trait` keyword; `use A, B;` in a class, trait or enum prints as one `use` line per trait, and a statement with a conflict-resolution block prints as written on one line (`use A, B { greet as protected traitGreet; A::x insteadof B; }`) |
 | **Enums** | ✅ Full | Pure and backed enums (8.1+) with `implements` and attributes; cases with their values, constants, methods and trait uses print inside the enum |
 | **Functions** | ✅ Full | Global functions with type hints |
 | **Methods** | ✅ Full | Including final and abstract; magic methods (`__call`, `__callStatic`, `__get`, `__set`, `__invoke`, ...) print like any other method, by their visibility; a constructor without parameters is not printed |
 | **Properties** | ✅ Full | Typed, readonly and promoted properties; `@property` tags stay in the class docblock |
-| **Constants** | ⚠️ Partial | Class and enum constants with their visibility (a `private const` is hidden by default), type (`const int LIMIT = 10;`, PHP 8.3+) and value; interface constants are not printed |
+| **Constants** | ✅ Full | Class, interface and enum constants with their visibility (a `private const` is hidden by default), `final` (8.1+, printed as `final public const`), type (`const int LIMIT = 10;`, 8.3+) and value |
 | **Namespaces** | ✅ Full | `use` statements print as written: aliases (`use Foo\Bar as Baz;`), `use function`, `use const` and groups (`use Foo\{A, B as C};`); `use A, B;` prints one line per name, and `use function A\b, A\c;` one `use function` line per name |
 | **Attributes** | ✅ Full | PHP 8.0+ attributes on classes and methods |
 
@@ -164,7 +164,7 @@ class Processor {
 
 ### 4. **Trait Support**
 
-PHP traits are displayed with the `trait` keyword (not as classes). The `use Timestampable, Loggable;` line inside the class is printed as one `use` per trait:
+PHP traits are displayed with the `trait` keyword (not as classes). The `use Timestampable, Loggable;` line inside the class is printed as one `use` per trait; a `use` statement with a conflict-resolution block prints as written, on one line (`use A, B { greet as protected traitGreet; A::x insteadof B; }`):
 
 ```php
 <?php
@@ -602,30 +602,26 @@ class Repository {
 
 ## Known Issues
 
-### Critical Issues
+### By design
 
-1. **Interface constants** (🔴 Bug)
-   - **Issue**: Interface constants are not printed
-   - **Example**: `interface I { const LIMIT = 10; public function f(): void; }` prints `interface I { public f(): void }`
-
-2. **Empty constructors hidden** (🟢 Intentional)
+1. **Empty constructors hidden** (🟢 Intentional)
    - **Behavior**: Constructors without parameters are not shown
    - **Rationale**: Reduces noise in output
 
 ### Minor Issues
 
-3. **Template annotations** (🟢 Minor)
+2. **Template annotations** (🟢 Minor)
    - **Issue**: `@template` tags stay in the docblock; they do not change the signature
    - **Impact**: Generic type information in docblock only
 
-4. **Multi-line array shapes** (🟡 Minor)
+3. **Multi-line array shapes** (🟡 Minor)
    - **Issue**: An array shape written over several docblock lines stays in the docblock; the signature keeps the native type (`array $data`, see the `process.php` example above)
    - **Example**: a one-line shape is used instead: `@param array{id: int, name: string} $data` prints `save(array{id: int, name: string} $data)`
 
-5. **Docblock indentation** (🟡 Minor)
+4. **Docblock indentation** (🟡 Minor)
    - **Issue**: A member docblock loses the indentation inside its lines (`*   id: int` prints as `* id: int`)
 
-6. **PHP 8.5 `clone` with arguments** (🟡 Minor)
+5. **PHP 8.5 `clone` with arguments** (🟡 Minor)
    - **Issue**: The grammar (tree-sitter-php v0.25.0) does not parse `clone($obj, ['a' => 1])`; the method that holds it still prints, but its body is not reliable with `--implementation=1`
    - **Why not v0.25.1**: v0.25.1 parses it, but fails on a class named like a cast type (`Double`, `Integer`, `Boolean`, ...) before `::` in an argument list, such as `#[Cast(Integer::class)]` or `f(Double::for(X::class))`, and can lose the whole class
 
@@ -927,8 +923,6 @@ Docblocks print by default. Check that the command does not pass `--docstrings=0
 - [ ] Anonymous class support
 - [ ] Closure and arrow function type extraction
 - [ ] `@template` as API-defining tag
-- [ ] Trait conflict resolution (`as`, `insteadof`)
-- [ ] Interface constants
 - [ ] Property hooks (PHP 8.4+)
 
 ## Contributing
