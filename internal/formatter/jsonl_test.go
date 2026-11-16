@@ -556,3 +556,36 @@ func TestJSONLFormatter_TypeAliasModifier(t *testing.T) {
 	assert.Equal(t, []interface{}{"type_alias"}, modifiers["Any"])
 	assert.Equal(t, []interface{}{"type_alias"}, modifiers["Pair"])
 }
+
+// goTaggedStructFile is a Go struct with a tagged, an untagged and a tagged
+// embedded field.
+func goTaggedStructFile() *ir.DistilledFile {
+	return &ir.DistilledFile{
+		Path:     "user.go",
+		Language: "go",
+		Children: []ir.DistilledNode{
+			&ir.DistilledClass{Name: "User", Visibility: ir.VisibilityPublic, Children: []ir.DistilledNode{
+				&ir.DistilledField{Name: "Name", Visibility: ir.VisibilityPublic, Type: &ir.TypeRef{Name: "string"},
+					Tag: "`json:\"name,omitempty\"`"},
+				&ir.DistilledField{Name: "Age", Visibility: ir.VisibilityPublic, Type: &ir.TypeRef{Name: "int"}},
+				&ir.DistilledField{Name: "Base", Visibility: ir.VisibilityPublic, Type: &ir.TypeRef{Name: "Base"},
+					Modifiers: []ir.Modifier{ir.ModifierEmbedded}, Tag: "`json:\"base\"`"},
+			}},
+		},
+	}
+}
+
+func TestJSONLFormatter_StructTag(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewJSONLFormatter(Options{}).Format(&buf, goTaggedStructFile()))
+
+	tags := map[string]interface{}{}
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n")[1:] {
+		var obj map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(line), &obj))
+		if obj["type"] == "field" {
+			tags[obj["name"].(string)] = obj["tag"]
+		}
+	}
+	assert.Equal(t, map[string]interface{}{"Name": "`json:\"name,omitempty\"`", "Age": nil, "Base": "`json:\"base\"`"}, tags)
+}

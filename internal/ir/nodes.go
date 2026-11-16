@@ -318,6 +318,9 @@ type DistilledField struct {
 	// --implementation=1, and the text formatters then print it instead of
 	// DefaultValue.
 	Implementation string `json:"implementation,omitempty"`
+	// Tag is a Go struct field's tag as written, quotes included
+	// (`json:"name,omitempty"`).
+	Tag string `json:"tag,omitempty"`
 	// Property-specific fields (mainly for C#)
 	IsProperty       bool        `json:"is_property,omitempty"`
 	HasGetter        bool        `json:"has_getter,omitempty"`

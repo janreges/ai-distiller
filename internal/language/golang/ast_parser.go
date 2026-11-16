@@ -853,6 +853,11 @@ func (p *ASTParser) processStruct(name string, structType *ast.StructType) *ir.D
 
 	class.Children = p.memberNodes(structType.Fields, func(field *ast.Field) []ir.DistilledNode {
 		fieldType := p.typeToString(field.Type)
+		// The tag as written, quotes included; it applies to every name
+		tag := ""
+		if field.Tag != nil {
+			tag = field.Tag.Value
+		}
 		if len(field.Names) == 0 {
 			// Embedded field, named after its type
 			return []ir.DistilledNode{&ir.DistilledField{
@@ -863,12 +868,12 @@ func (p *ASTParser) processStruct(name string, structType *ast.StructType) *ir.D
 				Type:       &ir.TypeRef{Name: fieldType},
 				Visibility: ir.VisibilityPublic,
 				Modifiers:  []ir.Modifier{ir.ModifierEmbedded},
+				Tag:        tag,
 			}}
 		}
 		// Named fields; each spans from its name to the end of the field
 		var nodes []ir.DistilledNode
 		for _, name := range field.Names {
-			// TODO: Process tags when annotation support is added
 			nodes = append(nodes, &ir.DistilledField{
 				BaseNode: ir.BaseNode{
 					Location: p.getLocation(name.Pos(), field.End()),
@@ -876,6 +881,7 @@ func (p *ASTParser) processStruct(name string, structType *ast.StructType) *ir.D
 				Name:       name.Name,
 				Type:       &ir.TypeRef{Name: fieldType},
 				Visibility: p.getVisibility(name.Name),
+				Tag:        tag,
 			})
 		}
 		return nodes

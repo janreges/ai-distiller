@@ -607,13 +607,17 @@ func endsLineOf(c *ir.DistilledComment, member ir.DistilledNode) bool {
 }
 
 // goFieldLine returns a struct field as it prints, without indentation: an
-// embedded field as its type, any other as its name and type.
+// embedded field as its type, any other as its name and type, then its tag
+// as written.
 func goFieldLine(field *ir.DistilledField) string {
-	// TODO: Add struct tag support when Annotations are added to IR
-	if slices.Contains(field.Modifiers, ir.ModifierEmbedded) || field.Type == nil || field.Type.Name == "" {
-		return field.Name
+	line := field.Name
+	if !slices.Contains(field.Modifiers, ir.ModifierEmbedded) && field.Type != nil && field.Type.Name != "" {
+		line += " " + field.Type.Name
 	}
-	return field.Name + " " + field.Type.Name
+	if field.Tag != "" {
+		line += " " + field.Tag
+	}
+	return line
 }
 
 // interfaceMethodLine returns an interface method as it prints, without

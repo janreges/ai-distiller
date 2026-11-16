@@ -26,6 +26,7 @@ The Go distiller focuses on extracting the essential structure that helps AI und
 4. **Import Aliases**: Support for renamed imports (`import m "math"`)
 5. **Function Bodies**: With `--implementation=1`, bodies are printed verbatim from the source, comments inside them included
 6. **Tab Indentation**: The output indents with tabs, as gofmt does: bodies keep their source tabs, and struct fields, interface methods and imports are indented one tab per level
+7. **Struct Tags**: A struct field prints with its tag as written (``Name string `json:"name,omitempty"` ``); jsonl, json-structured and xml carry it as `tag`
 
 ## Text Format Output
 

@@ -384,6 +384,10 @@ func (f *JSONStructuredFormatter) fieldToStructured(n *ir.DistilledField) map[st
 		field["default"] = n.DefaultValue
 	}
 
+	if n.Tag != "" {
+		field["tag"] = n.Tag
+	}
+
 	if n.Implementation != "" {
 		if f.options.Compact {
 			field["has_implementation"] = true

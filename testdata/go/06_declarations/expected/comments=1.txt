@@ -1,11 +1,18 @@
 <file path="source.go">
-// Package declarations holds unexported names next to exported ones.
+// Package declarations holds unexported names next to exported ones, and
+// struct tags.
 package declarations
+
+// Base holds the fields every record has.
+type Base struct {
+	ID int64 `db:"id"`
+}
 
 // User is a stored user.
 type User struct {
-	Name string
-	Email string
+	Base `json:"base"`
+	Name string `json:"name" validate:"required"`
+	Email string `json:"email,omitempty"`
 }
 
 // NewUser returns a user with a trimmed name.

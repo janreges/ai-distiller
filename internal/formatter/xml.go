@@ -255,6 +255,9 @@ func (f *XMLFormatter) formatNode(w io.Writer, node ir.DistilledNode, depth int)
 		if n.DefaultValue != "" {
 			f.writeAttr(w, "default", n.DefaultValue)
 		}
+		if n.Tag != "" {
+			f.writeAttr(w, "tag", n.Tag)
+		}
 		f.writeNodeAttrs(w, n)
 		if n.Implementation != "" && !f.options.Compact {
 			fmt.Fprintln(w, ">")

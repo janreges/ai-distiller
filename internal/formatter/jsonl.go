@@ -219,6 +219,9 @@ func (f *JSONLFormatter) nodeToJSON(filePath string, node ir.DistilledNode, path
 		if n.DefaultValue != "" {
 			obj["default"] = n.DefaultValue
 		}
+		if n.Tag != "" {
+			obj["tag"] = n.Tag
+		}
 		if n.Implementation != "" && f.options.Compact {
 			obj["has_implementation"] = true
 		} else if n.Implementation != "" {

@@ -535,3 +535,12 @@ func TestXMLFormatter_TypeAliasModifier(t *testing.T) {
 	assert.Contains(t, out, `<interface name="Any" visibility="public" modifiers="type_alias"/>`)
 	assert.Contains(t, out, `<class name="Pair" visibility="public" modifiers="type_alias"/>`)
 }
+
+func TestXMLFormatter_StructTag(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goTaggedStructFile()))
+
+	out := buf.String()
+	assert.Contains(t, out, "<field name=\"Name\" visibility=\"public\" type=\"string\" tag=\"`json:&#34;name,omitempty&#34;`\"/>")
+	assert.Contains(t, out, `<field name="Age" visibility="public" type="int"/>`)
+}

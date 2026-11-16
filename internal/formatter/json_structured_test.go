@@ -559,3 +559,25 @@ func TestJSONStructuredFormatter_TypeAliasModifier(t *testing.T) {
 	assert.Equal(t, []interface{}{"type_alias"}, modifiers["Any"])
 	assert.Equal(t, []interface{}{"type_alias"}, modifiers["Pair"])
 }
+
+func TestJSONStructuredFormatter_StructTag(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewJSONStructuredFormatter(Options{}).Format(&buf, goTaggedStructFile()))
+
+	var out struct {
+		Structure struct {
+			Classes []struct {
+				Members struct {
+					Fields []map[string]interface{} `json:"fields"`
+				} `json:"members"`
+			} `json:"classes"`
+		} `json:"structure"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	require.Len(t, out.Structure.Classes, 1)
+	tags := map[string]interface{}{}
+	for _, field := range out.Structure.Classes[0].Members.Fields {
+		tags[field["name"].(string)] = field["tag"]
+	}
+	assert.Equal(t, map[string]interface{}{"Name": "`json:\"name,omitempty\"`", "Age": nil, "Base": "`json:\"base\"`"}, tags)
+}

@@ -86,6 +86,12 @@ type ConfRecord struct {
 	confSecret int    // CONF_HIDDEN_FIELD_NOTE
 }
 
+// ConfTagged has tagged fields.
+type ConfTagged struct {
+	ConfJSON   string `json:"conf_json,omitempty"`
+	ConfWidget `conf:"embedded"`
+}
+
 // ConfPair is an alias of a struct literal.
 type ConfPair = struct {
 	ConfLeft int

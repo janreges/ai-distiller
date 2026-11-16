@@ -241,6 +241,12 @@ var fixtures = []fixture{
 			"\tio.Closer\n\t// CONF_METHOD_DOC\n\tConfExtra() int // CONF_METHOD_TRAILING\n}\n"},
 			NotContains: []string{"CONF_HIDDEN_FIELD_NOTE"}},
 		check{Cap: "member-comments-hidden-by-default", NotContains: []string{"CONF_FIELD_DOC", "CONF_METHOD_TRAILING"}},
+		// A struct tag prints as written (the structured formats:
+		// TestGoStructTagInStructuredFormats).
+		check{Cap: "struct-tags", Contains: []string{
+			"type ConfTagged struct {\n\tConfJSON string `json:\"conf_json,omitempty\"`\n\tConfWidget `conf:\"embedded\"`\n}\n"}},
+		check{Cap: "struct-tags-with-bodies", Flags: []string{"--implementation=1", "--internal=1"}, Contains: []string{
+			"\tConfJSON string `json:\"conf_json,omitempty\"`\n"}},
 		// An embedded element prints where it is written, with its comments.
 		check{Cap: "embed-comments-in-place", Flags: []string{"--comments=1"}, Contains: []string{
 			"type ConfLate interface {\n\tConfFirst()\n\t// CONF_EMBED_DOC\n\tio.Writer // CONF_EMBED_TRAILING\n}\n"}},

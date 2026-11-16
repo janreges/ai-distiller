@@ -61,6 +61,16 @@ func TestGoFormatter_IndentsWithTabs(t *testing.T) {
 		"\ntype I interface {\n\tClose() error\n}\n", b.String())
 }
 
+func TestGoFormatter_StructTags(t *testing.T) {
+	var b strings.Builder
+	file := goTaggedStructFile()
+	require.NoError(t, NewGoFormatter().(SiblingFormatter).FormatNodes(&b, file.Children, 0))
+	// A tag prints as written after the field's type, an embedded field's
+	// after its type name.
+	assert.Equal(t, "\ntype User struct {\n\tName string `json:\"name,omitempty\"`\n\tAge int\n\tBase `json:\"base\"`\n}\n",
+		b.String())
+}
+
 func TestGoFormatter_InterfaceEmbedsAndMethods(t *testing.T) {
 	format := func(intf *ir.DistilledInterface) string {
 		var b strings.Builder

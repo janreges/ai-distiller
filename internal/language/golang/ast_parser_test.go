@@ -49,6 +49,36 @@ func TestASTParser_BodyIsVerbatim(t *testing.T) {
 	assert.Equal(t, "", fns["Decl"].Implementation, "a function without a body has no implementation")
 }
 
+func TestASTParser_StructTags(t *testing.T) {
+	src := "package p\n\n" +
+		"type User struct {\n" +
+		"\tName string `json:\"name,omitempty\"`\n" +
+		"\tA, B int \"raw:\\\"x\\\"\"\n" +
+		"\tAge  int\n" +
+		"\tBase `json:\"base\"`\n" +
+		"}\n"
+	file, err := NewASTParser().ProcessSource(context.Background(), []byte(src), "p.go")
+	require.NoError(t, err)
+	tags := map[string]string{}
+	for _, node := range file.Children {
+		if class, ok := node.(*ir.DistilledClass); ok {
+			for _, child := range class.Children {
+				if f, ok := child.(*ir.DistilledField); ok {
+					tags[f.Name] = f.Tag
+				}
+			}
+		}
+	}
+	// The tag as written, quotes included, for every name of its field
+	assert.Equal(t, map[string]string{
+		"Name": "`json:\"name,omitempty\"`",
+		"A":    `"raw:\"x\""`,
+		"B":    `"raw:\"x\""`,
+		"Age":  "",
+		"Base": "`json:\"base\"`",
+	}, tags)
+}
+
 func TestASTParser_InterfaceEmbeddedElements(t *testing.T) {
 	src := "package p\n\n" +
 		"type Two interface {\n\tio.Reader\n\tio.Closer\n\tExtra() int\n}\n\n" +
