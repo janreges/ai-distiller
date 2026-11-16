@@ -44,7 +44,7 @@ relative indentation under the signature.
 | php | keyword on members: `public int $confField;`, `private confPrivate(): string`; none on top-level functions (`internal/formatter/php_formatter.go#PHPFormatter.formatFunction`) | `public confPublic(): string` (no `function`) | braces |
 | python | prefix `-` on private functions and fields: `-def _conf_private(self):` | `conf_public(self)`, no `def` and no colon, its docstring indented below | `def conf_public(self):`, then the indented body, no delimiter |
 | ruby | a `# private` line above the method and above its doc (`internal/formatter/ruby_formatter.go#RubyFormatter.getRubyVisibilityComment`) | `def conf_public` | the indented body, no `end` |
-| rust | `pub`; private prints nothing: `fn conf_private`; `pub(crate)` and `pub(super)` for internal and protected (`internal/formatter/rust_formatter.go#RustFormatter.getRustVisibilityKeyword`) | `pub fn conf_public(&self) -> &'static str`; in a trait `fn conf_area(&self) -> i32;` | braces |
+| rust | `pub`; private prints nothing: `fn conf_private`; `pub(crate)` and `pub(super)` for internal and protected (`internal/formatter/rust_formatter.go#RustFormatter.getRustVisibilityKeyword`) | `pub fn conf_public(&self) -> &'static str`; in a trait `fn conf_area(&self) -> i32;` (required) and `fn conf_perimeter(&self) -> i32 { ... }` (provided, its body removed) | braces |
 | swift | keyword: `public func confPublic()`, `private func confPrivate()` | `public func confPublic() -> String` | braces |
 | typescript | keyword on class members, `public` included: `public confPublic()`, `private #confSecret`; top-level declarations print `export` instead | `public confPublic(): string` | braces |
 

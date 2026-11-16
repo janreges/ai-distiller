@@ -132,7 +132,10 @@ items has its own visibility. A `macro_rules!` is `public` with
   `Extensions.Rust.Where`, normalised and without a trailing comma
   (`internal/language/rust/tree_sitter_processor.go#walker.setWhere`).
 - A function without a body (a required trait method, a foreign function)
-  carries `abstract`; the formatter ends it with `;`.
+  carries `abstract`; the formatter ends it with `;`. A trait method with a
+  body (a provided method) whose body was removed ends with ` { ... }`
+  (`internal/formatter/rust_formatter.go#RustFormatter.formatFunctionIn`);
+  other functions without their body end with neither.
 - `mod name { ... }` is a `DistilledClass` without modifiers whose children are
   all the items of the module
   (`internal/language/rust/tree_sitter_processor.go#walker.modItem`); `mod

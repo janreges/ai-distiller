@@ -299,7 +299,17 @@ var fixtures = []fixture{
 		check{Cap: "reexported-type-impls",
 			Contains: []string{"impl ConfEngine {\n    pub fn conf_engine_start(&self)\n}"}},
 		check{Cap: "body-starts-after-brace",
-			Contains: []string{"impl ConfWidget {\n    pub fn conf_public(&self)", "pub trait ConfShape {\n    fn conf_area(&self) -> i32;"}})},
+			Contains: []string{"impl ConfWidget {\n    pub fn conf_public(&self)", "pub trait ConfShape {\n    fn conf_area(&self) -> i32;"}},
+		// A provided trait method ends with "{ ... }", a required one with
+		// ";"; a method of a trait impl or an inherent impl ends with neither.
+		check{Cap: "trait-provided-method",
+			Contains: []string{"    fn conf_area(&self) -> i32;\n\n    fn conf_perimeter(&self) -> i32 { ... }\n}",
+				"impl ConfShape for ConfWidget {\n    fn conf_area(&self) -> i32\n}",
+				"    pub fn conf_quick(&self) -> i32\n"},
+			NotContains: []string{"CONF_BODY_D"}},
+		check{Cap: "trait-provided-method-body", Flags: []string{"--implementation=1"},
+			Contains:    []string{"    fn conf_perimeter(&self) -> i32 {\n        let d = \"CONF_BODY_D\";\n        4\n    }\n"},
+			NotContains: []string{"{ ... }"}})},
 	{Lang: "swift", File: "swift/sample.swift", Checks: append(standard(markers{
 		Public:    []string{"ConfWidget", "confField", "confPublic", "confOther"},
 		Private:   []string{"confPrivate"},

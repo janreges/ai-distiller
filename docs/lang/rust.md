@@ -17,7 +17,7 @@ Doc comments print in their own style (`///` and `/** */` as `///`, `//!` and `/
 | **Structs** | ✅ Full | Named-field structs with generics and a `where` clause, hidden private fields as `/* private fields */` like rustdoc (`pub struct Config { /* private fields */ }`, or a line after the public fields left); tuple structs with their fields, a hidden field as `_` (`pub struct Pair(pub i32, _);`) |
 | **Unions** | ✅ Full | Printed like structs: `pub union FFIData {` with the visible fields |
 | **Enums** | ✅ Full | Variants with tuple or struct payloads and discriminants (`Ok = 0`), also on one line |
-| **Traits** | ✅ Full | Supertraits (`pub trait Animal: Display + Clone {`), the `where` clause, methods, including `async fn` and `unsafe fn` members (default methods with their bodies under `--implementation=1`; a required method ends with `;`), associated types with their generics, `const` items (`const LEGS: u32;`) and the comments of the trait body |
+| **Traits** | ✅ Full | Supertraits (`pub trait Animal: Display + Clone {`), the `where` clause, methods, including `async fn` and `unsafe fn` members (a default method ends with `{ ... }` and prints its body under `--implementation=1`; a required method ends with `;`), associated types with their generics, `const` items (`const LEGS: u32;`) and the comments of the trait body |
 | **Implementations** | ✅ Full | Inherent and trait impls with their generics and `where` clause (`impl<T> Copy for Own<T> where T: ?Sized {`), their methods, and the associated types and consts of a trait impl (`type Item = u32;`), without a visibility keyword like its methods. As in rustdoc, an impl block is hidden with its type or trait when the block's path names one declared in this file (in the block's own module, or in the inline module its path names) and the visibility flags hide it without a `pub use` that re-exports it (`impl Read for Reader<'_>` of a private `struct Reader` prints only with `--private=1`; a `pub struct Engine` of a private `mod imp` with `pub use imp::Engine;` keeps its impls). A type that comes in through `use` or from another file leaves the block shown, where rustdoc may still hide it. An inherent impl none of whose members is shown is not printed; a trait impl without members prints (`impl Copy for X {`) |
 | **Functions** | ⚠️ Partial | Free functions and methods, also with a parameter list or `where` clause over several lines, tuple-pattern parameters, and the qualifiers in Rust's order (`pub const async unsafe extern "C" fn f()`; a bare `extern fn` prints bare). A `where` clause prints after the return type without its trailing comma. Partial: `default fn` (specialization) and `safe fn` (in an `unsafe extern` block) print without that keyword, a typed `self` (`self: Box<Self>`) prints as `self`, and an associated type with a default in a trait (`type Out = u8;`) is not printed |
 | **Type Aliases** | ✅ Full | Printed with their generics and value (`pub type Map<K> = HashMap<K, u32>;`) |
@@ -114,7 +114,7 @@ pub trait Serialize: Sized {
 
     fn serialize<W: Write>(&self, writer: &mut W) -> Result<(), Self::Error>;
 
-    fn to_bytes(&self) -> Result<Vec<u8>, Self::Error>
+    fn to_bytes(&self) -> Result<Vec<u8>, Self::Error> { ... }
 }
 
 impl<T: Display> Serialize for T {

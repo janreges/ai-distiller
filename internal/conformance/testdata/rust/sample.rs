@@ -34,6 +34,11 @@ pub enum ConfColor { ConfRed, ConfGreen }
 
 pub trait ConfShape {
     fn conf_area(&self) -> i32;
+
+    fn conf_perimeter(&self) -> i32 {
+        let d = "CONF_BODY_D";
+        4
+    }
 }
 
 impl ConfShape for ConfWidget {
