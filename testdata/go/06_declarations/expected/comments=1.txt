@@ -1,0 +1,13 @@
+<file path="source.go">
+// Package declarations holds unexported names next to exported ones.
+package declarations
+
+// User is a stored user.
+type User struct {
+	Name string
+	Email string
+}
+
+// NewUser returns a user with a trimmed name.
+func NewUser(name string) *User
+</file>

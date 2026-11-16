@@ -213,6 +213,14 @@ var fixtures = []fixture{
 		ExpandSym: "ConfPublic",
 	}), check{Cap: "body-indent", Flags: []string{"--implementation=1"},
 		Contains: []string{"\ta := \"CONF_BODY_A\"\n\treturn a\n}\n"}},
+		// Go has no private level: --private=1 shows an unexported name as
+		// --internal=1 does.
+		check{Cap: "private-shows-unexported", Flags: []string{"--private=1"},
+			Contains: []string{"func (w *ConfWidget) confPrivate() string\n", "\tconfSecret int\n"}},
+		check{Cap: "private-only-unexported", Flags: []string{"--public=0", "--private=1"},
+			Contains: []string{"confPrivate"}, NotContains: []string{"ConfPublic"}},
+		check{Cap: "protected-hides-unexported", Flags: []string{"--protected=1"},
+			NotContains: []string{"confPrivate", "confSecret"}},
 		check{Cap: "tab-indent", Flags: []string{"--implementation=1", "--internal=1"},
 			Contains:    []string{"type ConfWidget struct {\n\tConfField int\n}\n", "\n\t\"strings\"\n"},
 			NotContains: []string{"    "}},

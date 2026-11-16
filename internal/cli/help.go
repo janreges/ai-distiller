@@ -818,11 +818,13 @@ Controls which code elements are included based on their access level:
                           • Package-private (Java)
                           • lowercase symbols (Go)
                           • module-level privates
-    
+
     --private 0|1          Include private members (default: 0)
                           • Private methods/fields
                           • __double_underscore methods (Python)
                           • #private fields (JavaScript)
+                          • lowercase symbols (Go, which has no private level:
+                            either --private=1 or --internal=1 shows them)
 
 CONTENT FILTERING:
 

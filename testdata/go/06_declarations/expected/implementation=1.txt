@@ -1,0 +1,18 @@
+<file path="source.go">
+package declarations
+
+import (
+	"strings"
+)
+
+// User is a stored user.
+type User struct {
+	Name string
+	Email string
+}
+
+// NewUser returns a user with a trimmed name.
+func NewUser(name string) *User {
+	return &User{Name: strings.TrimSpace(name)}
+}
+</file>

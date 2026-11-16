@@ -22,7 +22,7 @@ The Go distiller focuses on extracting the essential structure that helps AI und
 
 1. **Type System**: All types are preserved including custom types, built-in types, and generic type parameters
 2. **Method Receivers**: Distinction between value and pointer receivers
-3. **Visibility**: Uppercase = exported (public), lowercase = unexported (internal: shown with `--internal=1`)
+3. **Visibility**: Uppercase = exported (public), lowercase = unexported (internal: shown with `--internal=1` or `--private=1`, since Go has no private level)
 4. **Import Aliases**: Support for renamed imports (`import m "math"`)
 5. **Function Bodies**: With `--implementation=1`, bodies are printed verbatim from the source, comments inside them included
 6. **Tab Indentation**: The output indents with tabs, as gofmt does: bodies keep their source tabs, and struct fields, interface methods and imports are indented one tab per level
@@ -448,7 +448,7 @@ func ProcessNumericChan[T Number](ch <-chan *Node[T]) T
 
 1. **Visibility Rules**: Go's visibility is determined by the first character of identifiers:
    - Uppercase first letter = Exported (public)
-   - Lowercase first letter = Unexported (internal: `--internal=1` shows it; `--private=1` adds nothing for Go)
+   - Lowercase first letter = Unexported (internal). Go has no private level, so `--internal=1` and `--private=1` each show it; it is hidden only when both are off
    - A method is as visible as the less visible of its own name and its receiver type
 
 2. **Import Organization**: Imports print as one `import ( ... )` block; in text output, an import that the printed code does not use is dropped (`--filter-imports=false` keeps it), and when none is left, so is the block. Blank imports (`_ "embed"`), dot imports (`. "math"`, whose names are used unqualified) and `"C"` are always kept.

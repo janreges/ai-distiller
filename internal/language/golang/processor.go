@@ -59,7 +59,7 @@ func (p *Processor) ProcessWithOptions(ctx context.Context, reader io.Reader, fi
 	})
 
 	// Apply stripping if any options are set
-	stripperOpts := opts.ToStripperOptions()
+	stripperOpts := stripperOptions(opts)
 
 	// Only strip if there's something to strip
 	if stripperOpts.HasAnyOption() {
@@ -77,4 +77,16 @@ func (p *Processor) ProcessWithOptions(ctx context.Context, reader io.Reader, fi
 	}
 
 	return result, nil
+}
+
+// stripperOptions returns the stripper options of opts for Go. Go has no
+// private level: the parser makes an unexported name internal
+// (ASTParser.getVisibility), and --private=1 shows it as --internal=1 does,
+// so it goes only when both flags are off.
+func stripperOptions(opts processor.ProcessOptions) stripper.Options {
+	options := opts.ToStripperOptions()
+	if !options.RemovePrivateOnly {
+		options.RemoveInternalOnly = false
+	}
+	return options
 }

@@ -68,6 +68,8 @@ Each flag takes `0` or `1`. Setting a flag to `0` removes members of that level,
 
 C# combined access modifiers show when the flag of either of their words is on: `protected internal` with `--protected=1` or `--internal=1`, `private protected` with `--private=1` or `--protected=1`.
 
+Go has no private level: an unexported (lowercase) name is internal, and it shows with `--internal=1` or `--private=1`; it is hidden only when both are off (`--exclude-items=internal` alone keeps it, since private is still included).
+
 Valid categories for `--include-only` and `--exclude-items`: `public`, `protected`, `internal`, `private`, `comments`, `docstrings`, `implementation`, `imports`, `annotations`, `fields`, `methods`.
 
 `--include-only` starts from nothing: list `methods` and/or `fields`, or every class and interface is printed with an empty body. `--exclude-items` starts from everything (all visibility levels, comments, docstrings, bodies, imports) and removes the listed categories, so `--exclude-items=internal` prints private and protected members and bodies too. In `--exclude-items`, `docstrings` is exactly `--docstrings=0`: it removes documentation comments (Python docstrings, Javadoc, JSDoc, XML docs and so on) and leaves regular comments to the `comments` category.

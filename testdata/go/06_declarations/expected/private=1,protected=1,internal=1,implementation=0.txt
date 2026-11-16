@@ -1,0 +1,24 @@
+<file path="source.go">
+package declarations
+
+// User is a stored user.
+type User struct {
+	Name string
+	Email string
+	token string
+}
+
+// session is an unexported type.
+type session struct {
+	user *User
+}
+
+// NewUser returns a user with a trimmed name.
+func NewUser(name string) *User
+
+// valid reports whether the user has a name.
+func (u *User) valid() bool
+
+// open starts a session for u.
+func open(u *User) *session
+</file>

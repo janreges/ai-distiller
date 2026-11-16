@@ -47,7 +47,7 @@ The stripper maps the values to the flags
 |---|---|
 | `public`, `open` | `--public=1` (default) |
 | `protected` | `--protected=1` |
-| `internal`, `package` | `--internal=1` |
+| `internal`, `package` | `--internal=1`; in Go also `--private=1` (`internal/language/golang/processor.go#stripperOptions`) |
 | `private`, `fileprivate` | `--private=1` |
 | `protected internal`, `private protected` (C#) | by the rule in `docs/user/COMMAND-LINE-OPTIONS.md` (visibility section) |
 | empty | always, unless the name starts with `_` and private members are removed |

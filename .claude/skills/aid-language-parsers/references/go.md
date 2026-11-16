@@ -27,8 +27,10 @@
 
 - A name starting with an upper-case ASCII letter is `public`, any other name is
   `internal` (`internal/language/golang/ast_parser.go#ASTParser.getVisibility`).
-  Go produces no `private`: `--internal=1` shows unexported names, `--private=1`
-  adds nothing.
+  Go produces no `private`: `--internal=1` shows unexported names, and so does
+  `--private=1`, because the Go processor drops the removal of `internal` when
+  private members are kept
+  (`internal/language/golang/processor.go#stripperOptions`).
 - A method is as visible as the less visible of its own name and its receiver
   type, with `*` and type arguments removed (`func (q *sq) Area()` is `internal`
   because `sq` is).
