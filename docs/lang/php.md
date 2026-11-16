@@ -17,7 +17,7 @@ PHP support in AI Distiller is designed to extract the essential structure of PH
 | **Traits** | ✅ Full | Printed with the `trait` keyword; `use A, B;` in a class, trait or enum prints as one `use` line per trait, and a statement with a conflict-resolution block prints as written on one line (`use A, B { greet as protected traitGreet; A::x insteadof B; }`) |
 | **Enums** | ✅ Full | Pure and backed enums (8.1+) with `implements` and attributes; cases with their values, constants, methods and trait uses print inside the enum |
 | **Functions** | ✅ Full | Global functions with type hints |
-| **Methods** | ✅ Full | Including final and abstract; magic methods (`__call`, `__callStatic`, `__get`, `__set`, `__invoke`, ...) print like any other method, by their visibility; a constructor without parameters is not printed |
+| **Methods** | ✅ Full | Including final and abstract; magic methods (`__call`, `__callStatic`, `__get`, `__set`, `__invoke`, ...) print like any other method, by their visibility; a public constructor without parameters is not printed, a private or protected one prints with `--private=1` / `--protected=1` |
 | **Properties** | ✅ Full | Typed, readonly and promoted properties; `@property` tags stay in the class docblock |
 | **Constants** | ✅ Full | Class, interface and enum constants with their visibility (a `private const` is hidden by default), `final` (8.1+, printed as `final public const`), type (`const int LIMIT = 10;`, 8.3+) and value |
 | **Namespaces** | ✅ Full | `use` statements print as written: aliases (`use Foo\Bar as Baz;`), `use function`, `use const` and groups (`use Foo\{A, B as C};`); `use A, B;` prints one line per name, and `use function A\b, A\c;` one `use function` line per name |
@@ -211,7 +211,7 @@ The text format is optimized for AI comprehension with minimal syntax:
 - Visibility keyword on every member (`public`, `protected`, `private`)
 - Methods without the `function` keyword (`public send(...): Result|false`)
 - Properties and constants in PHP syntax (`public readonly string $name;`)
-- A constructor without parameters is not printed
+- A public constructor without parameters is not printed; a private or protected one prints when its visibility is shown (the class is not instantiable from outside)
 
 <details open>
 <summary>Example: PSR-19 Magic Properties</summary>
@@ -604,9 +604,9 @@ class Repository {
 
 ### By design
 
-1. **Empty constructors hidden** (🟢 Intentional)
-   - **Behavior**: Constructors without parameters are not shown
-   - **Rationale**: Reduces noise in output
+1. **Empty public constructors hidden** (🟢 Intentional)
+   - **Behavior**: A public constructor without parameters is not shown; a private or protected one prints with `--private=1` / `--protected=1`
+   - **Rationale**: A public one says nothing a reader needs; a private or protected one says the class cannot be instantiated from outside
 
 ### Minor Issues
 

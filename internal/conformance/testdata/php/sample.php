@@ -123,3 +123,17 @@ class ConfTraitUser {
         ConfTraitA::confX insteadof ConfTraitB;
     }
 }
+
+final class ConfSingleton {
+    private function __construct() {}
+
+    public static function confInstance(): self {
+        return new self();
+    }
+}
+
+class ConfOpen {
+    public function __construct() {}
+
+    public function confOpen(): void {}
+}

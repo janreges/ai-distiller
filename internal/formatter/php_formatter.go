@@ -192,8 +192,11 @@ func (f *PHPFormatter) formatClass(class *ir.DistilledClass, indent int) string 
 			// other method, by their visibility: __call and __callStatic are
 			// the dynamic API of macroable classes, facades and builders.
 			//
-			// Special case: skip __construct if it has no parameters
-			if n.Name == "__construct" && len(n.Parameters) == 0 {
+			// Special case: a public __construct without parameters says
+			// nothing a reader needs and is skipped. A private or protected
+			// one prints (with --private=1 / --protected=1): it tells that the
+			// class cannot be instantiated from outside.
+			if n.Name == "__construct" && len(n.Parameters) == 0 && n.Visibility != ir.VisibilityPrivate && n.Visibility != ir.VisibilityProtected {
 				return "", false
 			}
 

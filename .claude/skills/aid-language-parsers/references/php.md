@@ -40,8 +40,9 @@
   (`internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processPromotedProperties`).
 - Magic methods (`__call`, `__callStatic`, `__get`, `__set`, `__invoke`, ...)
   follow these rules like any other method; the formatter skips no method by
-  name. Its one exception is a `__construct` without parameters, which
-  `internal/formatter/php_formatter.go#PHPFormatter.formatClass` does not print.
+  name. Its one exception is a public `__construct` without parameters, which
+  `internal/formatter/php_formatter.go#PHPFormatter.formatClass` does not print;
+  a private or protected one prints when its visibility is shown.
 
 ## Methods and types
 

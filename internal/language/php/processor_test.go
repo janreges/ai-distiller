@@ -859,3 +859,31 @@ class C {
 		assert.Contains(t, out, want)
 	}
 }
+
+// A private or protected constructor without parameters prints when its
+// visibility is asked for: it tells the reader the class cannot be
+// instantiated from outside. A public one without parameters never prints.
+func TestPHP_NonPublicEmptyConstructorPrints(t *testing.T) {
+	src := `<?php
+final class Singleton {
+    private function __construct() {}
+    public static function instance(): self { return new self(); }
+}
+abstract class Base {
+    protected function __construct() {}
+}
+class Open {
+    public function __construct() {}
+    public function run(): void {}
+}
+`
+	out := distillPHP(t, src, nil)
+	assert.Contains(t, out, "final class Singleton {\n    public static instance(): self\n}\n")
+	assert.Contains(t, out, "abstract class Base {\n}\n")
+	assert.NotContains(t, out, "__construct")
+
+	all := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludePrivate = true })
+	assert.Contains(t, all, "final class Singleton {\n    private __construct()\n    public static instance(): self\n}\n")
+	assert.Contains(t, all, "abstract class Base {\n    protected __construct()\n}\n")
+	assert.Contains(t, all, "class Open {\n    public run(): void\n}\n")
+}

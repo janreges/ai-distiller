@@ -407,5 +407,12 @@ var fixtures = []fixture{
 		// description.
 		check{Cap: "phpdoc-type-only", Contains: []string{
 			"    public array<int, string> $confNames;\n",
-			"    public confDescribed(array<string, int> $confMap): string\n"}})},
+			"    public confDescribed(array<string, int> $confMap): string\n"}},
+		// A private constructor without parameters prints with --private=1
+		// (the class is not instantiable from outside); a public one never.
+		check{Cap: "private-empty-constructor", Flags: []string{"--private=1"}, Contains: []string{
+			"final class ConfSingleton {\n    private __construct()\n    public static confInstance(): self\n}\n",
+			"class ConfOpen {\n    public confOpen(): void\n}\n"}},
+		check{Cap: "private-empty-constructor-hidden", Contains: []string{
+			"final class ConfSingleton {\n    public static confInstance(): self\n}\n"}})},
 }
