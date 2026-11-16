@@ -465,6 +465,22 @@ func TestJS_WrapperConst(t *testing.T) {
 	assert.Equal(t, "", p.Implementation)
 }
 
+// Any other value is as written when it is short and on one line, else a
+// placeholder of its kind with the whole initializer as the implementation;
+// an object literal never prints its keys alone.
+func TestJS_ConstantValue(t *testing.T) {
+	f := parseJS(t, "const p = { a: 1, b: 'x' };\nconst q = {\n  a: 1,\n  run(x) { return x; },\n};\nconst s = createStore(\n  reducer,\n);\n")
+	p := f.Children[0].(*ir.DistilledField)
+	assert.Equal(t, "{ a: 1, b: 'x' }", p.DefaultValue)
+	assert.Equal(t, "", p.Implementation)
+	q := f.Children[1].(*ir.DistilledField)
+	assert.Equal(t, "{...}", q.DefaultValue)
+	assert.Equal(t, "{\n  a: 1,\n  run(x) { return x; },\n}", q.Implementation)
+	s := f.Children[2].(*ir.DistilledField)
+	assert.Equal(t, "createStore(...)", s.DefaultValue)
+	assert.Equal(t, "createStore(\n  reducer,\n)", s.Implementation)
+}
+
 // A variable whose value is a plain name keeps its own name.
 func TestJS_VariableNamedValue(t *testing.T) {
 	f := parseJS(t, "const encode = encodeURIComponent;\nconst { a, b } = obj;\nlet _hidden = 1;\n")

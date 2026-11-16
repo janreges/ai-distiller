@@ -199,7 +199,13 @@ var fixtures = []fixture{
 		check{Cap: "jsdoc-braced-type", Contains: []string{
 			"export const confTypedMap: Map<string, Set<number>> = new Map()"}},
 		check{Cap: "jsdoc-unclosed-brace-ends-at-next-tag", Contains: []string{
-			"export function confJsdocOpen(confBroken, confFine: string) -> number"}})},
+			"export function confJsdocOpen(confBroken, confFine: string) -> number"}},
+		check{Cap: "const-value-placeholder", Contains: []string{
+			"export const confShape = { confA: 1, confB: \"x\" }\n",
+			"export const confJsMap = {...}\n"},
+			NotContains: []string{"{ confA, confB }", "confRun"}},
+		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
+			"export const confJsMap = {\n    confKey: 1,\n    confRun(confArg) { return confArg; },\n}\n"}})},
 	{Lang: "go", File: "go/sample.go", Checks: append(standard(markers{
 		Public:    []string{"ConfWidget", "ConfField", "ConfPublic", "ConfOther"},
 		Private:   []string{"confPrivate"},

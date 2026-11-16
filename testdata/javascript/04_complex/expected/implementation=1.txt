@@ -30,7 +30,50 @@ const mutationLog: Array<{type: string, key: string, value?: any, timestamp: num
  * on the target object. This is the core of the metaprogramming aspect.
  * @type {ProxyHandler<object>}
  */
-const observableProxyHandler: ProxyHandler<object> = { get(target, key, receiver) -> any, set(target, key, value, receiver) -> boolean }
+const observableProxyHandler: ProxyHandler<object> = {
+    /**
+     * Trap for getting a property value.
+     * @param {object} target - The original object.
+     * @param {string|symbol} key - The name of the property to get.
+     * @param {object} receiver - The proxy or an object that inherits from it.
+     * @returns {any}
+     */
+    get(target, key, receiver) {
+        if (key === RAW_OBJECT_SYMBOL) {
+            return target;
+        }
+        console.log(`[GET] key: ${String(key)}`);
+        return Reflect.get(target, key, receiver);
+    },
+
+    /**
+     * Trap for setting a property value. This is where the observation magic happens.
+     * @param {object} target - The original object.
+     * @param {string|symbol} key - The name of the property to set.
+     * @param {any} value - The new value.
+     * @param {object} receiver - The proxy or an object that inherits from it.
+     * @returns {boolean} - True if the set was successful.
+     */
+    set(target, key, value, receiver) {
+        const oldValue = target[key];
+        if (oldValue === value) {
+            return true; // No change, do nothing.
+        }
+
+        const result = Reflect.set(target, key, value, receiver);
+        if (result) {
+            console.log(`[SET] key: ${String(key)}, value:`, value);
+            // Log the mutation
+            mutationLog.push({ type: 'SET', key: String(key), value, timestamp: Date.now() });
+            // Notify listeners associated with this object
+            const listeners = objectListeners.get(target);
+            if (listeners) {
+                listeners.forEach(listener => listener({ key, value, oldValue }));
+            }
+        }
+        return result;
+    }
+}
 /**
  * @class ObservableFactory
  * @description A factory for creating observable configuration objects.

@@ -15,7 +15,44 @@ const TASK_METADATA: symbol = Symbol('taskMetadata')
  * allows for more dynamic and flexible object creation and modification at runtime.
  * @type {object}
  */
-const TaskPrototype: object = { init(id, generatorFunc, props), getMetadata(key) -> any, _updateMetadata(key, value) }
+const TaskPrototype: object = {
+    /**
+     * Initializes the task.
+     * @param {number} id - The unique ID of the task.
+     * @param {GeneratorFunction} generatorFunc - The generator function defining the task's work.
+     * @param {object} [props={}] - Additional properties for the task.
+     */
+    init(id, generatorFunc, props = {}) {
+        this.id = id;
+        this[TASK_METADATA] = {
+            status: 'ready',
+            createdAt: Date.now(),
+            ...props
+        };
+        // Create the iterator from the generator function. This is the core of the task.
+        this.iterator = generatorFunc(this);
+        return this;
+    },
+
+    /**
+     * A reflective method to get a piece of metadata.
+     * @param {string} key - The metadata key.
+     * @returns {any}
+     */
+    getMetadata(key) {
+        return Reflect.get(this[TASK_METADATA], key);
+    },
+
+    /**
+     * Private method to update task metadata
+     * @private
+     * @param {string} key - Metadata key
+     * @param {any} value - New value
+     */
+    _updateMetadata(key, value) {
+        Reflect.set(this[TASK_METADATA], key, value);
+    }
+}
 /**
  * @class CooperativeScheduler
  * @description Manages and runs tasks (as generators) in a cooperative, non-blocking manner.

@@ -283,3 +283,40 @@ func TestESLongConstInitialiserElided(t *testing.T) {
 		"}",
 	}, distillES(t, "consts.ts", "export const P = {\n  a: (x: number) => x,\n};\n", esImpl))
 }
+
+// TypeScript and JavaScript constants follow one rule: a value that is short
+// and on one line prints as written, a longer one or one over several lines
+// a placeholder of its kind (a call keeps its callee, `new` its class), and
+// --implementation=1 prints the whole initializer. A JavaScript object
+// literal no longer prints its keys alone (`{ a, b }` reads as shorthand).
+func TestESConstantValuePlaceholders(t *testing.T) {
+	src := "export const P1 = { a: 1 };\n" +
+		"export const P2 = { a: 1, b: 'x' };\n" +
+		"export const api = {\n  get(url) { return url; },\n  post: (url, body) => body,\n};\n" +
+		"export let list = [\n  1,\n  2,\n];\n" +
+		"export const store = configureStore({\n  reducer: { a, b },\n});\n" +
+		"export const schema = z\n  .object({ name: z.string() })\n  .strict();\n" +
+		"export const cache = new Map([\n  ['a', 1],\n]);\n" +
+		"export const Box = styled.div`\n  color: red;\n`;\n" +
+		"export var sum = 1 +\n  2;\n"
+	want := []string{
+		"export const P1 = { a: 1 }",
+		"export const P2 = { a: 1, b: 'x' }",
+		"export const api = {...}",
+		"export let list = [...]",
+		"export const store = configureStore(...)",
+		"export const schema = z.object(...).strict()",
+		"export const cache = new Map(...)",
+		"export const Box = styled.div`...`",
+		"export var sum = ...",
+	}
+	for _, name := range []string{"consts.ts", "consts.js"} {
+		assert.Equal(t, want, distillES(t, name, src, esDefault), name)
+		impl := distillES(t, name, src, esImpl)
+		assert.Contains(t, impl, "export const api = {", name)
+		assert.Contains(t, impl, "    get(url) { return url; },", name)
+		assert.Contains(t, impl, "export const store = configureStore({", name)
+		assert.Contains(t, impl, "export var sum = 1 +", name)
+		assert.NotContains(t, impl, "export const api = {...}", name)
+	}
+}

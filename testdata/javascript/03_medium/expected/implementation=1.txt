@@ -5,7 +5,27 @@
  */
 const EventEmitter = require('events')
 /** Base notification interface (mixin pattern) */
-const NotificationMixin = { async send(payload) -> Promise<boolean>, _validatePayload(payload) -> boolean }
+const NotificationMixin = {
+    /**
+     * Send notification method to be implemented
+     * @abstract
+     * @param {Object} payload - Notification data
+     * @returns {Promise<boolean>} Success status
+     */
+    async send(payload) {
+        throw new Error('send() must be implemented');
+    },
+
+    /**
+     * Validates notification payload
+     * @protected
+     * @param {Object} payload - Payload to validate
+     * @returns {boolean} Valid or not
+     */
+    _validatePayload(payload) {
+        return payload && payload.message && payload.recipient;
+    }
+}
 /** Abstract base notification service */
 class BaseNotificationService extends EventEmitter:
     /** @param {string} serviceName - Name of the service */

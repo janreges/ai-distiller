@@ -65,3 +65,8 @@ export function confJsdocOpen(confBroken, confFine) { return 1; }
 export function ConfJsxView() {
     return <div className="conf" />;
 }
+export const confShape = { confA: 1, confB: "x" };
+export const confJsMap = {
+    confKey: 1,
+    confRun(confArg) { return confArg; },
+};

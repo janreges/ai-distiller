@@ -18,7 +18,7 @@ The text format aims to provide AI systems with a complete understanding of avai
 
 - Public API surface (exported functions, classes, methods)
 - Function and method signatures with parameter names
-- Object structure showing available properties and methods
+- Constants with their value when it is short, else a placeholder of its kind (`{...}`, `[...]`, `createStore(...)`)
 - Module imports and exports
 
 This gives AI systems enough context to understand what functionality is available and how to use it, without overwhelming them with implementation details.
@@ -59,13 +59,11 @@ The parser extracts the parameters of functions, arrow functions and class metho
 - Rest parameters (`...args`)
 - Destructured parameters (shown as patterns); one with a default value is dropped (`function d({p} = {}, z = 1)` prints as `function d(z = 1)`)
 
-Object-literal methods print their parameter names only: defaults and rest parameters are dropped (`call(x = 4)` prints as `call(x)`, `m(...xs)` as `m()`).
-
 ### Modern JavaScript Support
 
 The parser supports modern JavaScript features including:
 - ES6+ syntax (arrow functions, destructuring, template literals)
-- Async/await and Promises (async methods of object literals get a `-> Promise` return type)
+- Async/await and Promises
 - Generators and iterators (marked with `*` prefix)
 - ES6 modules and dynamic imports
 - JSX syntax for React components
@@ -73,37 +71,54 @@ The parser supports modern JavaScript features including:
 - Static class members and private fields (`#private`)
 - Spread syntax in object literals (`...object`)
 
-### Object Literal Analysis
+### Constant Values
 
-Object literals are parsed to show their structure with full method signatures including parameters, async/generator modifiers, and spread syntax:
+A variable's value prints as written when it is on one line and at most 80
+characters long. A longer value, or one written over several lines, prints a
+placeholder of its kind, so the reader still sees that the variable has a
+value and what it is; `--implementation=1` prints the whole value. TypeScript
+uses the same rule.
+
 ```javascript
+const RETRIES = 3;
+const limits = { min: 1, max: 10 };
 const api = {
   name: 'MyAPI',
   getData(id) { ... },
-  async processData(input, options = {}) { ... },
-  *generateItems(count) { ... },
-  get status() { ... },
-  set status(value) { ... }
-}
-
-const extended = {
-  ...api,
-  cache: new Map(),
-  async getCached(key) { ... }
-}
+};
+const routes = [
+  '/home',
+  '/login',
+];
+const store = configureStore({
+  reducer: rootReducer,
+});
+const cache = new Map([
+  ['a', 1],
+]);
 ```
 
 Distills to:
-- `const api = { name, getData(id), async processData(input, options) -> Promise, *generateItems(count), get status(), set status(value) }`
-- `const extended = { ...api, cache, async getCached(key) -> Promise }`
+- `const RETRIES = 3`
+- `const limits = { min: 1, max: 10 }`
+- `const api = {...}`
+- `const routes = [...]`
+- `const store = configureStore(...)`
+- `const cache = new Map(...)`
+
+A call keeps its callee when that is short (`z.object(...).strict()` for a
+chain), a tagged template reads `` styled.div`...` ``, a short `as const` or
+`satisfies T` stays (`{...} as const`), and any other long value reads `...`.
+A value that holds a function prints its signature instead (see "Wrapped
+components and callbacks" below).
 
 ## What Works Well
 
 ### Fully Supported Features
-- ✅ **Function signatures** with all parameters and default values (object-literal methods: names only, see above)
+- ✅ **Function signatures** with all parameters and default values
 - ✅ **Return types** from JSDoc `@returns` annotations
-- ✅ **Async/generator detection** with proper prefixes for functions, class methods and object-literal methods
-- ✅ **Object literal analysis** including methods and spread syntax
+- ✅ **Async/generator detection** with proper prefixes for functions and class methods
+- ✅ **Constant values** as written when short and on one line, else a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
 - ✅ **ES6 classes** with constructors, methods, getters/setters
 - ✅ **Exported declarations** are printed with their `export` or `export default` keyword, as in TypeScript (`export const createClient = (apiKey)`, `export default class:` for an anonymous class); `module.exports = ...` is shown only with `--comments=1`
 - ✅ **React import kept for JSX** - the unused-import filter keeps the import that binds `React` (`import React from 'react'`, `import * as React from 'react'`) in a file with JSX and in any `.jsx` file: the classic JSX transform compiles `<div />` to `React.createElement('div')`, although the distilled text never names `React`
@@ -115,7 +130,6 @@ Distills to:
 - ✅ **JSDoc blocks** printed by default above the declaration they document; `//` and `/* */` comments with `--comments=1`
 
 ### Partially Supported Features
-- ⚠️ **Nested objects** - Only first level is analyzed
 - ⚠️ **Complex destructuring** - Shown as patterns, not fully expanded
 - ✅ **Arrow functions assigned to a variable** - printed with their keyword and parameters (`const createClient = (apiKey)`, `const quickGet = async (endpoint)`, `let f = (a)`); `=> body` only with `--implementation=1`
 - ✅ **Variables** print with the keyword they were declared with: `const`, `let` or `var`
@@ -127,9 +141,8 @@ Distills to:
 
 #### Limited Recursive Parsing
 The parser uses a shallow parsing approach for performance:
-- Nested objects show only the first level of properties
 - IIFE (Immediately Invoked Function Expressions) internals are not analyzed
-- Function expressions assigned to properties show signatures but not deep analysis
+- The methods of an object literal are not printed on their own: a short literal prints as written, a longer one as `{...}`
 
 #### Dynamic Patterns
 JavaScript's dynamic nature means some patterns cannot be statically analyzed:
@@ -440,8 +453,8 @@ async function processItems(items, callback) {
     
 ```
 <file path="advanced-features.js">
-const baseApi = { timeout, retry }
-const dataService = { ...baseApi, cache, async getData(id, options) -> Promise, *generateBatch(count), get cacheSize(), set maxCacheSize(value) }
+const baseApi = {...}
+const dataService = {...}
 
 class SecureStore:
     constructor(key)
@@ -462,9 +475,8 @@ async function processItems(items: string[], callback: Function) -> Promise<void
 
 1. **Use JSDoc comments** for type information - this greatly improves the AI's understanding of your code
 2. **Export your public API** explicitly - use named exports or module.exports
-3. **Keep object structures simple** - deeply nested objects may not be fully analyzed
-4. **Prefer ES6 modules** over CommonJS for better analysis
-5. **Use meaningful names** - since implementations can be stripped, good naming is crucial
+3. **Prefer ES6 modules** over CommonJS for better analysis
+4. **Use meaningful names** - since implementations can be stripped, good naming is crucial
 
 ## Command Examples
 

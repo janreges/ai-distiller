@@ -44,7 +44,11 @@
   call with the function bodies left out, and an object literal argument
   longer than 80 characters as `{...}`, as `DefaultValue` and the whole
   initializer as `Implementation`, as in TypeScript
-  (`internal/language/esutil/esutil.go#TakesFunction`).
+  (`internal/language/esutil/esutil.go#TakesFunction`). Any other value is
+  `DefaultValue` as written when it is short and on one line, else a
+  placeholder of its kind (`{...}`, `[...]`, `configureStore(...)`) with the
+  whole initializer as `Implementation`, the rule TypeScript uses
+  (`internal/language/esutil/esutil.go#Value`).
 - `export class/function/const ...` is parsed as the declaration itself and
   gets the modifier `export`, and `default` after `export default`
   (`internal/language/javascript/tree_sitter_processor.go#TreeSitterProcessor.processExport`);

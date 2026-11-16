@@ -30,7 +30,7 @@ const mutationLog: Array<{type: string, key: string, value?: any, timestamp: num
  * on the target object. This is the core of the metaprogramming aspect.
  * @type {ProxyHandler<object>}
  */
-const observableProxyHandler: ProxyHandler<object> = { get(target, key, receiver) -> any, set(target, key, value, receiver) -> boolean }
+const observableProxyHandler: ProxyHandler<object> = {...}
 /**
  * @class ObservableFactory
  * @description A factory for creating observable configuration objects.
@@ -86,13 +86,6 @@ class ConfigManager:
      * @returns {Array} Change history
      */
     getChangeHistory() -> Array
-const appConfig = ObservableFactory.create({
-    apiEndpoint: 'https://api.example.com/v1',
-    timeout: 5000,
-    features: {
-        newUI: false,
-        betaAccess: true
-    }
-})
+const appConfig = ObservableFactory.create(...)
 const loggerCallback = (change)
 </file>

@@ -15,7 +15,7 @@ const TASK_METADATA: symbol = Symbol('taskMetadata')
  * allows for more dynamic and flexible object creation and modification at runtime.
  * @type {object}
  */
-const TaskPrototype: object = { init(id, generatorFunc, props), getMetadata(key) -> any, _updateMetadata(key, value) }
+const TaskPrototype: object = {...}
 /**
  * @class CooperativeScheduler
  * @description Manages and runs tasks (as generators) in a cooperative, non-blocking manner.

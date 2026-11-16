@@ -5,7 +5,7 @@
  */
 const EventEmitter = require('events')
 /** Base notification interface (mixin pattern) */
-const NotificationMixin = { async send(payload) -> Promise<boolean>, _validatePayload(payload) -> boolean }
+const NotificationMixin = {...}
 /** Abstract base notification service */
 class BaseNotificationService extends EventEmitter:
     /** @param {string} serviceName - Name of the service */
