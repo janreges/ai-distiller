@@ -54,11 +54,12 @@ func TestTS_ConstTypeAndValue(t *testing.T) {
 	t.Run("multiline", func(t *testing.T) {
 		fld := parseTS(t, "export const cfg: Cfg = {\n  a: 1,\n  b: 2,\n};\n").Children[0].(*ir.DistilledField)
 		assert.Equal(t, "Cfg", fld.Type.Name)
-		assert.Empty(t, fld.DefaultValue, "multi-line initialisers are not printed")
+		assert.Equal(t, "{...}", fld.DefaultValue, "a multi-line initialiser prints elided")
+		assert.Equal(t, "{\n  a: 1,\n  b: 2,\n}", fld.Implementation, "and whole with --implementation=1")
 	})
 	t.Run("too long", func(t *testing.T) {
 		fld := parseTS(t, "export const s = \""+strings.Repeat("x", 100)+"\";\n").Children[0].(*ir.DistilledField)
-		assert.Empty(t, fld.DefaultValue)
+		assert.Equal(t, "...", fld.DefaultValue)
 	})
 }
 

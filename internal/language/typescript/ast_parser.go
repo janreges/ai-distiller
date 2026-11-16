@@ -1361,8 +1361,15 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 				field.DefaultValue = esutil.Signature(value, p.source)
 				field.Implementation = p.nodeText(value)
 			default:
+				// A short single-line initialiser prints as written. A longer
+				// one prints elided ({...}, [...] or ...) so the reader still
+				// sees that the constant has a value and what kind it is, and
+				// --implementation=1 prints it whole.
 				if v := p.nodeText(value); !strings.Contains(v, "\n") && len(v) <= maxConstValueLen {
 					field.DefaultValue = v
+				} else {
+					field.DefaultValue = elidedValue(value, p.source)
+					field.Implementation = v
 				}
 			}
 
@@ -1371,6 +1378,30 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 	}
 
 	return nodes
+}
+
+// elidedValue is the placeholder printed for an initialiser over the cap: an
+// object literal is {...} and an array literal [...]; behind `as const` or
+// `satisfies T` the operator and type are kept when they fit on one line
+// (`{...} as const`). Any other expression is "...".
+func elidedValue(value *sitter.Node, source []byte) string {
+	switch value.Kind() {
+	case "object":
+		return "{...}"
+	case "array":
+		return "[...]"
+	case "as_expression", "satisfies_expression":
+		inner := value.Child(0)
+		if inner == nil {
+			break
+		}
+		tail := strings.TrimSpace(string(source[inner.EndByte():value.EndByte()]))
+		if strings.Contains(tail, "\n") || len(tail) > maxConstValueLen {
+			return elidedValue(inner, source)
+		}
+		return elidedValue(inner, source) + " " + tail
+	}
+	return "..."
 }
 
 // parseArrowFunction parses arrow function expressions

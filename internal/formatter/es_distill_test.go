@@ -237,3 +237,26 @@ func TestESExpandMatchesAccessorsAndGenerators(t *testing.T) {
 		"export function* gen() { yield 2; }"},
 		distillES(t, "acc.js", js, expand("size", "items", "gen")))
 }
+
+// A TypeScript constant whose initialiser is over the value cap or spans
+// lines keeps a placeholder of its kind ({...}, [...], ...) instead of a bare
+// name, and --implementation=1 prints the initialiser whole.
+func TestESLongConstInitialiserElided(t *testing.T) {
+	ts := "export const P = {\n  a: (x: number) => x,\n};\n" +
+		"export const H = [\n  http.get('/a', handler),\n];\n" +
+		"export const R = {\n  a: 1,\n} as const;\n" +
+		"export const S = 'ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss';\n" +
+		"export const Q = [1, 2];\n"
+	assert.Equal(t, []string{
+		"export const P = {...}",
+		"export const H = [...]",
+		"export const R = {...} as const",
+		"export const S = ...",
+		"export const Q = [1, 2]",
+	}, distillES(t, "consts.ts", ts, esDefault))
+	assert.Equal(t, []string{
+		"export const P = {",
+		"    a: (x: number) => x,",
+		"}",
+	}, distillES(t, "consts.ts", "export const P = {\n  a: (x: number) => x,\n};\n", esImpl))
+}
