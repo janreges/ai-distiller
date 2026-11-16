@@ -221,6 +221,14 @@ var fixtures = []fixture{
 			Contains: []string{"confPrivate"}, NotContains: []string{"ConfPublic"}},
 		check{Cap: "protected-hides-unexported", Flags: []string{"--protected=1"},
 			NotContains: []string{"confPrivate", "confSecret"}},
+		// The category flags follow the same rule: an unexported name goes
+		// only when both private and internal are excluded.
+		check{Cap: "exclude-internal-keeps-unexported", Flags: []string{"--exclude-items=internal"},
+			Contains: []string{"confPrivate", "confSecret"}},
+		check{Cap: "exclude-internal-private-hides-unexported", Flags: []string{"--exclude-items=internal,private"},
+			Contains: []string{"ConfPublic"}, NotContains: []string{"confPrivate", "confSecret"}},
+		check{Cap: "include-only-private-shows-unexported", Flags: []string{"--include-only=private,methods,fields"},
+			Contains: []string{"func (w *ConfWidget) confPrivate() string\n", "\tconfSecret int\n"}, NotContains: []string{"ConfPublic"}},
 		check{Cap: "tab-indent", Flags: []string{"--implementation=1", "--internal=1"},
 			Contains:    []string{"type ConfWidget struct {\n\tConfField int\n}\n", "\n\t\"strings\"\n"},
 			NotContains: []string{"    "}},
