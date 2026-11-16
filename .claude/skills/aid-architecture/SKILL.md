@@ -74,7 +74,13 @@ A path run in the normal mode, step by step:
      `--filter-imports=false`.
   5. For `text`, `runDistiller` deletes `<file>` blocks that hold only
      whitespace, then writes the output file, prints, or both (section 3).
-  6. `internal/summary/summary.go#Print` writes the summary to stderr unless
+  6. One-line `Note:` lines go to stderr, whatever `--summary-type` says and
+     only when there is something to say: what `--dependency-aware` added
+     or skipped (`references/modes.md`), `--expand` patterns that matched
+     nothing (`internal/cli/root.go#printUnmatchedExpandNote`), and, for a
+     run of several files, how many `<file>` blocks step 5 deleted
+     (`internal/cli/root.go#printEmptyFilesNote`).
+  7. `internal/summary/summary.go#Print` writes the summary to stderr unless
      `--summary-type=off`.
 
 ## 2. Where do I change X

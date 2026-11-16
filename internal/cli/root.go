@@ -553,12 +553,14 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 		outputStr = instructions + "\n\n" + outputStr
 	}
 
+	emptyFiles := 0 // files whose <file> block held nothing and was removed
 	if outputFormat == "text" {
 		// Remove empty file tags with only whitespace between them
 		emptyFilePattern := regexp.MustCompile(`(?s)<file path="[^"]+">\s*</file>\s*`)
 		cleanedStr := emptyFilePattern.ReplaceAllString(outputStr, "")
+		emptyFiles = len(emptyFilePattern.FindAllStringIndex(outputStr, -1))
 		dbg.Logf(debug.LevelDetailed, "Regex cleanup: before=%d bytes, after=%d bytes, pattern matches=%d",
-			len(outputStr), len(cleanedStr), len(emptyFilePattern.FindAllString(outputStr, -1)))
+			len(outputStr), len(cleanedStr), emptyFiles)
 		outputStr = cleanedStr
 	}
 
@@ -585,6 +587,11 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 		}
 	}
 	printUnmatchedExpandNote(procOpts)
+	// A single file's output is the whole output; a run of several files
+	// (a directory, several paths, --dependency-aware) loses empty ones.
+	if _, several := result.(*ir.DistilledDirectory); several && emptyFiles > 0 {
+		printEmptyFilesNote(emptyFiles, fileCount, *filterImports)
+	}
 
 	// Print advanced summary to stderr (only when not using stdin)
 	if len(args) > 0 && args[0] != "-" && summaryFormat != "off" {
@@ -679,6 +686,23 @@ func printUnmatchedExpandNote(opts processor.ProcessOptions) {
 		what = "patterns"
 	}
 	fmt.Fprintf(os.Stderr, "Note: --expand %s %s matched no symbol the output shows\n", what, strings.Join(quoted, ", "))
+}
+
+// printEmptyFilesNote tells on stderr, in one line, how many of the total
+// processed files produced no text output and were left out of it, and why
+// that happens, so that a directory output with far fewer <file> blocks
+// than source files is not mistaken for files aid did not read. Only the
+// text format leaves such files out; the others print an empty entry.
+func printEmptyFilesNote(empty, total int, filtered bool) {
+	verb, held := "are", "each held"
+	if empty == 1 {
+		verb, held = "is", "it held"
+	}
+	reason := "nothing that the chosen visibility and content flags keep"
+	if filtered {
+		reason = "only imports that --filter-imports dropped as unused, or " + reason
+	}
+	fmt.Fprintf(os.Stderr, "Note: %d of the %d files produced no output and %s left out: %s %s\n", empty, total, verb, held, reason)
 }
 
 // printFollowedNote tells on stderr, in one line, how many files

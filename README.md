@@ -621,7 +621,7 @@ aid <path>... [OPTIONS]
 |--------|------|---------|-------------|
 | `-o, --output` | String | `.aid/aid.<name>[.<options>].<ext>` | Output file path. Without `-o`, the name is built from the input's basename and the non-default options (`aid.src.priv.impl.txt`), in the project root |
 | `--stdout` | Flag | `false` | Print to stdout; no file is written unless `-o` is also given; AI actions always write to `--ai-output` and reject `-o` |
-| `--format` | String | `text` | Output format: `text` (ultra-compact), `md` (clean Markdown), `jsonl` (one JSON per file), `json-structured` (rich semantic data), `xml` (structured XML) |
+| `--format` | String | `text` | Output format: `text` (ultra-compact), `md` (clean Markdown), `jsonl` (one JSON per file), `json-structured` (rich semantic data), `xml` (structured XML). In `text`, a file whose distillation is empty (only unused imports, or nothing at the chosen visibility) prints no `<file>` block, and a run of several files says on stderr how many were left out |
 
 #### 🤖 AI Actions
 

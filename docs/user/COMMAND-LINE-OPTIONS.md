@@ -45,6 +45,14 @@ AI actions always write to `--ai-output` and reject `-o`: `aid PATH --ai-action 
 - With `AID_CONFINE_ROOT` set, every path is checked.
 - `-` (stdin), a `.git` path (git mode) and `--ai-action` take exactly one path; with more, `aid` exits 1 and says so.
 
+### Notes on stderr
+
+Lines that start with `Note:` go to stderr whatever `--summary-type` says (also with `off`), before the summary, and only when there is something to say:
+
+- In the text format, a file whose distillation is empty prints no `<file>` block. A run of several files (a directory, several paths, `--dependency-aware`) says how many were left out and why: `Note: 195 of the 333 files produced no output and are left out: each held only imports that --filter-imports dropped as unused, or nothing that the chosen visibility and content flags keep`. The other formats print an empty entry for such a file.
+- `--expand` patterns that matched no symbol the output shows (see `--expand`).
+- What `--dependency-aware` added (count, levels of imports, output size), or why it added nothing (see `--dependency-aware`).
+
 ## Visibility
 
 Each flag takes `0` or `1`. Setting a flag to `0` removes members of that level, including `--public=0`, which removes public members.

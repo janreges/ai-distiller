@@ -312,6 +312,9 @@ Text Output:
                                the text output (default: off)
     --filter-imports           Drop imports the distilled output does not use, text format only
                                (default: on; disable with --filter-imports=false)
+    A file whose text output is empty prints no <file> block; a run of several files says how
+    many on stderr ("Note: N of the M files produced no output ..."), as it notes --expand
+    patterns that matched nothing; notes print whatever --summary-type says
 
 Diagnostics and Help:
     -v, --verbose              Verbose output (-vv, -vvv for more detail)

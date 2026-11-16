@@ -95,6 +95,53 @@ func TestDependencyAwareNoteCountsWhatItAdded(t *testing.T) {
 	assert.True(t, strings.HasPrefix(lines[1], "[aid] "), lines[1])
 }
 
+// In a run of several files, the text output leaves out the files whose
+// distillation is empty; one note says how many and why. A single file and
+// the other formats (which print an empty entry) get no note.
+func TestEmptyFilesNoteCountsFilesLeftOut(t *testing.T) {
+	dir := t.TempDir()
+	writeProject(t, dir, map[string]string{
+		"src/api.py":      "def visible():\n    return 1\n",
+		"src/imports.py":  "import os\nimport sys\n",
+		"src/private.py":  "def _hidden():\n    return 2\n",
+		"src/__init__.py": "",
+		"one/only.py":     "import os\n",
+	})
+	const both = "only imports that --filter-imports dropped as unused, or nothing that the chosen visibility and content flags keep\n"
+
+	out, stderr, code := aidRun(t, dir, nil, "src", "--stdout", "--summary-type=off")
+	require.Equal(t, 0, code, stderr)
+	assert.Equal(t, []string{"api.py"}, filePaths(out))
+	assert.Equal(t, "Note: 3 of the 4 files produced no output and are left out: each held "+both, stderr)
+
+	// Without the import filter the imports print; the empty files stay out.
+	out, stderr, code = aidRun(t, dir, nil, "src", "--filter-imports=false", "--stdout", "--summary-type=off")
+	require.Equal(t, 0, code, stderr)
+	assert.Equal(t, []string{"api.py", "imports.py"}, filePaths(out))
+	assert.Equal(t, "Note: 2 of the 4 files produced no output and are left out: each held nothing that the chosen visibility and content flags keep\n", stderr)
+
+	// Several paths count as one run; a file that prints is not counted.
+	_, stderr, code = aidRun(t, dir, nil, "src/api.py", "one/only.py", "--stdout", "--summary-type=off")
+	require.Equal(t, 0, code, stderr)
+	assert.Equal(t, "Note: 1 of the 2 files produced no output and is left out: it held "+both, stderr)
+
+	// --private=1 brings _hidden back; __init__.py and imports.py stay empty.
+	_, stderr, code = aidRun(t, dir, nil, "src", "--private=1", "--stdout", "--summary-type=off")
+	require.Equal(t, 0, code, stderr)
+	assert.Equal(t, "Note: 2 of the 4 files produced no output and are left out: each held "+both, stderr)
+
+	// Nothing to say.
+	for _, args := range [][]string{
+		{"one/only.py"},        // a single file: its empty output is the whole output
+		{"src", "--format=md"}, // an empty entry per file
+		{"src/api.py", "src/api.py"},
+	} {
+		_, stderr, code := aidRun(t, dir, nil, append(args, "--stdout", "--summary-type=off")...)
+		require.Equal(t, 0, code, stderr)
+		assert.Empty(t, stderr, args)
+	}
+}
+
 // A pattern that names a member hidden at the chosen visibility matched
 // nothing the output shows; with that visibility on, it matches.
 func TestExpandNoteCountsOnlyShownSymbols(t *testing.T) {

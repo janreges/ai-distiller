@@ -26,7 +26,10 @@ The snapshot suite and the conformance checks pass `--summary-type=off`;
   summary says so with `"tokenizer": "estimate (bytes/4)"`.
 - **Saved** is `(1 - distilled / original) * 100`.
 - **File count** is the number of files formatted, including files whose
-  `<file>` block was removed as empty.
+  `<file>` block was removed as empty. A run of several files (a directory,
+  several paths, `--dependency-aware`) says how many those were in a
+  `Note:` line before the summary, also with `--summary-type=off`
+  (`internal/cli/root.go#printEmptyFilesNote`).
 
 ## Formats
 
