@@ -25,6 +25,8 @@ type Options struct {
 	// ExpandSymbols holds glob patterns; functions/methods whose name matches
 	// keep their implementation even when RemoveImplementations is set.
 	ExpandSymbols []string
+	// ExpandTracker, when set, records which ExpandSymbols patterns matched.
+	ExpandTracker *ExpandTracker
 }
 
 // shouldExpand reports whether a symbol name matches any --expand glob pattern.
@@ -35,7 +37,8 @@ type Options struct {
 // first "<". Every candidate the name had before the generic cut stays one.
 // A JavaScript or TypeScript accessor or generator, whose name carries its
 // keyword or star ("get size", "set size", "*items"), also matches by its
-// bare name ("size", "items").
+// bare name ("size", "items"). With an ExpandTracker every pattern that
+// matches is recorded.
 func (o Options) shouldExpand(name string) bool {
 	candidates := []string{name}
 	if bare := bareMemberName(name); bare != name {
@@ -53,17 +56,23 @@ func (o Options) shouldExpand(name string) bool {
 			candidates = append(candidates, member[:i])
 		}
 	}
+	expand := false
 	for _, pattern := range o.ExpandSymbols {
 		if pattern == "" {
 			continue
 		}
 		for _, candidate := range candidates {
 			if matched, _ := filepath.Match(pattern, candidate); matched {
-				return true
+				if o.ExpandTracker == nil {
+					return true
+				}
+				o.ExpandTracker.record(pattern)
+				expand = true
+				break
 			}
 		}
 	}
-	return false
+	return expand
 }
 
 // bareMemberName returns name without the leading "get " or "set " of an

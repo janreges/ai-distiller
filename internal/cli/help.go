@@ -270,6 +270,8 @@ File Selection:
     --expand PATTERNS          Keep full bodies only for symbols whose name matches these globs
                                (comma-separated or repeated, e.g., "GetUser,*Service*"); every other
                                symbol stays a signature. Matching a type name expands its methods.
+                               Patterns that match no symbol the output shows are named in a
+                               "Note:" line on stderr
 
 Processing Options:
     --raw                      Process all text files without parsing

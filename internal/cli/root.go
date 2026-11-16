@@ -25,6 +25,7 @@ import (
 	_ "github.com/janreges/ai-distiller/internal/language" // Register language processors
 	"github.com/janreges/ai-distiller/internal/processor"
 	"github.com/janreges/ai-distiller/internal/project"
+	"github.com/janreges/ai-distiller/internal/stripper"
 	"github.com/janreges/ai-distiller/internal/summary"
 	"github.com/janreges/ai-distiller/internal/version"
 	"github.com/spf13/cobra"
@@ -424,6 +425,7 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 
 	// Create processor options from flags
 	procOpts := createProcessOptionsFromFlags()
+	procOpts.ExpandTracker = &stripper.ExpandTracker{}
 
 	// Create the processor with context
 	proc := processor.NewWithContext(ctx)
@@ -574,6 +576,9 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 		fmt.Print(outputStr)
 	}
 
+	// Notes on stderr, whatever --summary-type says, before the summary
+	printUnmatchedExpandNote(procOpts)
+
 	// Print advanced summary to stderr (only when not using stdin)
 	if len(args) > 0 && args[0] != "-" && summaryFormat != "off" {
 		// Calculate processing duration
@@ -643,6 +648,30 @@ func checkConfineRoot(args []string) error {
 		}
 	}
 	return nil
+}
+
+// printUnmatchedExpandNote tells on stderr, in one line, which --expand
+// patterns matched no symbol the output shows, so a misspelt name, or the
+// name of a member hidden at the chosen visibility, does not pass silently.
+// It says nothing when bodies are printed anyway (--implementation=1,
+// --raw), where --expand has no effect.
+func printUnmatchedExpandNote(opts processor.ProcessOptions) {
+	if opts.IncludeImplementation || opts.RawMode || opts.ExpandTracker == nil {
+		return
+	}
+	unmatched := opts.ExpandTracker.Unmatched(opts.ExpandSymbols)
+	if len(unmatched) == 0 {
+		return
+	}
+	quoted := make([]string, len(unmatched))
+	for i, pattern := range unmatched {
+		quoted[i] = strconv.Quote(pattern)
+	}
+	what := "pattern"
+	if len(unmatched) > 1 {
+		what = "patterns"
+	}
+	fmt.Fprintf(os.Stderr, "Note: --expand %s %s matched no symbol the output shows\n", what, strings.Join(quoted, ", "))
 }
 
 // maxNotedSkips is how many skipped imports the stderr note names.
@@ -838,6 +867,7 @@ func processStdinWithContext(ctx context.Context) error {
 
 	// Create processor options from flags
 	procOpts := createProcessOptionsFromFlags()
+	procOpts.ExpandTracker = &stripper.ExpandTracker{}
 
 	// Process the input with our debug-enabled context
 	result, err := langProc.ProcessWithOptions(ctx, bytes.NewReader(fullContent), parseName, procOpts)
@@ -880,6 +910,7 @@ func processStdinWithContext(ctx context.Context) error {
 		}
 	}
 	fmt.Print(output.String())
+	printUnmatchedExpandNote(procOpts)
 
 	return nil
 }

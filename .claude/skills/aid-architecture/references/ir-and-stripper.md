@@ -90,6 +90,15 @@ visibility or `--methods=0` removes stays removed (`--expand _priv` without
 type (Go, Rust, Swift, C++, Kotlin; table "Encoded differently per language"
 in `ir-conventions.md`), match the method's name.
 
+`Options.ExpandTracker` (`internal/stripper/expand_tracker.go#ExpandTracker`,
+one per run, shared by every file's stripper and safe across workers)
+records each pattern that matched the name of a function, field, class or
+struct the stripper kept. With `--implementation=0` and without `--raw`,
+`internal/cli/root.go#printUnmatchedExpandNote` names the patterns that
+matched nothing in one stderr line (`Note: --expand pattern "X" matched no
+symbol the output shows`), for a path run and for stdin; a pattern that
+names a member hidden at the chosen visibility counts as unmatched.
+
 ## Comments next to declarations
 
 `visitChildList` treats the comments before a declaration as a run that

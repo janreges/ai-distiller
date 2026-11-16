@@ -83,6 +83,10 @@ type ProcessOptions struct {
 	// keep their implementation even when implementations are otherwise stripped.
 	ExpandSymbols []string
 
+	// ExpandTracker, when set, records which ExpandSymbols patterns matched
+	// a symbol in any file of the run (the stripper's ExpandTracker).
+	ExpandTracker *stripper.ExpandTracker
+
 	// MaxDepth is how many levels of imports --dependency-aware follows
 	// (--max-depth; 1: what the input imports directly).
 	MaxDepth int
@@ -253,5 +257,6 @@ func (opts ProcessOptions) ToStripperOptions() stripper.Options {
 		RemoveFields:          !opts.IncludeFields,
 		RemoveMethods:         !opts.IncludeMethods,
 		ExpandSymbols:         opts.ExpandSymbols,
+		ExpandTracker:         opts.ExpandTracker,
 	}
 }
