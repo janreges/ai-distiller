@@ -887,3 +887,9 @@ class Open {
 	assert.Contains(t, all, "abstract class Base {\n    protected __construct()\n}\n")
 	assert.Contains(t, all, "class Open {\n    public run(): void\n}\n")
 }
+
+// A top-level constant prints with its `;`, as a class constant does.
+func TestPHP_TopLevelConstantEndsWithSemicolon(t *testing.T) {
+	out := distillPHP(t, "<?php\nconst TOP = 1, NAME = 'n';\nclass C { const IN = 2; }\n", nil)
+	assert.Contains(t, out, "const TOP = 1;\nconst NAME = 'n';\nclass C {\n    public const IN = 2;\n}\n")
+}

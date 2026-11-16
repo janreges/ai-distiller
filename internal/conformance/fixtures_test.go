@@ -414,5 +414,7 @@ var fixtures = []fixture{
 			"final class ConfSingleton {\n    private __construct()\n    public static confInstance(): self\n}\n",
 			"class ConfOpen {\n    public confOpen(): void\n}\n"}},
 		check{Cap: "private-empty-constructor-hidden", Contains: []string{
-			"final class ConfSingleton {\n    public static confInstance(): self\n}\n"}})},
+			"final class ConfSingleton {\n    public static confInstance(): self\n}\n"}},
+		// A top-level constant ends with `;`, as a class constant does.
+		check{Cap: "top-level-const", Contains: []string{"\nconst CONF_TOP = 1;\nconst CONF_TOP_NAME = 'top';\n"}})},
 }

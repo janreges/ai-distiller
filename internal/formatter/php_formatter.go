@@ -593,7 +593,8 @@ func (f *PHPFormatter) formatGlobalField(field *ir.DistilledField) string {
 		fieldDecl += " = " + field.DefaultValue
 	}
 
-	return fieldDecl
+	// A statement ends with `;`, as a class constant does: `const TOP = 1;`
+	return fieldDecl + ";"
 }
 
 func (f *PHPFormatter) getPHPVisibilityKeyword(visibility ir.Visibility) string {

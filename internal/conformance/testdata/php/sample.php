@@ -75,6 +75,8 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
     }
 }
 
+const CONF_TOP = 1, CONF_TOP_NAME = 'top';
+
 function conf_dnf((ConfA&ConfB)|null $confDnf): (ConfA&ConfB)|null {
     return $confDnf;
 }

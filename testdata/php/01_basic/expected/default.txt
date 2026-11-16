@@ -94,7 +94,7 @@ validateEmail(string $email): bool
  * @throws InvalidArgumentException
  */
 createUserFromArray(array{id: int, name: string, email: string} $data): User
-const USER_STATUS_ACTIVE = 'active'
-const USER_STATUS_INACTIVE = 'inactive'
-const MAX_USERS_PER_PAGE = 25
+const USER_STATUS_ACTIVE = 'active';
+const USER_STATUS_INACTIVE = 'inactive';
+const MAX_USERS_PER_PAGE = 25;
 </file>
