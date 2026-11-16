@@ -103,6 +103,8 @@ the dist directory of mcp-npm (the `outDir` of `mcp-npm/tsconfig.json`,
 ignored by git) and runs `mcp-npm/test/*.test.js` with node's built-in runner.
 Run `npm ci` in `mcp-npm/` first when `node_modules/` is missing. The tests
 of `mcp-npm/test/distill-output.test.js` that call tools run the real binary
-in the package's `bin/aid` and are skipped without one (as in CI); build it with
+in the package's `bin/aid` and are skipped without one; build it with
 `CGO_ENABLED=1 CGO_CFLAGS="-O2 -w" go build -o mcp-npm/bin/aid ./cmd/aid`
-(git ignores it).
+(git ignores it). The CI `mcp` job builds it there before `npm test` and sets
+`AID_MCP_REQUIRE_BINARY=1`, which makes those tests fail instead of skip when
+the binary is missing (`references/ci.md`).

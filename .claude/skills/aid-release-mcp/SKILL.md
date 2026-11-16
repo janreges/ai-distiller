@@ -208,7 +208,7 @@ The 16 tools are registered in `mcp-npm/mcp-server-sdk.ts` by the
 `list_files` and `get_capabilities` do not run `aid`. Table:
 `references/mcp-tools.md`. The package tests (`(cd mcp-npm && npm test)`)
 run tools against the real binary only when the package's `bin/aid` exists
-(`mcp-npm/test/distill-output.test.js`; CI has none, so they skip): try a
+(`mcp-npm/test/distill-output.test.js`; the CI `mcp` job builds it): try a
 changed tool by hand too (`references/mcp-tools.md`, last section).
 
 ## 6. A new CLI flag and MCP

@@ -8,10 +8,13 @@ const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
 const { AidDistillerServer } = require('../dist/mcp-server-sdk.js');
 
 // The calls below run the real aid binary the server runs, mcp-npm/bin/aid.
-// The package's CI job has none (postinstall downloads it only for a release).
+// Without one they skip (a checkout gets none: postinstall downloads it only for
+// a release). The CI mcp job builds it and sets AID_MCP_REQUIRE_BINARY=1, so
+// there a missing binary fails these tests (the server's "Could not start the aid
+// binary" error) instead of skipping them.
 const binary = path.join(__dirname, '..', 'bin', process.platform === 'win32' ? 'aid.exe' : 'aid');
-const noBinary = fs.existsSync(binary) ? false :
-  `no aid binary at ${binary}; build one with CGO_ENABLED=1 go build -o mcp-npm/bin/aid ./cmd/aid`;
+const noBinary = fs.existsSync(binary) || process.env.AID_MCP_REQUIRE_BINARY === '1' ? false :
+  `no aid binary at ${binary}; build one with CGO_ENABLED=1 CGO_CFLAGS="-O2 -w" go build -o mcp-npm/bin/aid ./cmd/aid`;
 
 const DISTILL_TOOLS = ['distill_file', 'distill_directory', 'distill_with_dependencies'];
 

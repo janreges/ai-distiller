@@ -103,10 +103,24 @@ jobs:
         working-directory: mcp-npm
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: mcp-npm/package-lock.json
       - run: npm ci
-      - run: npm test
+      # The server runs the binary in the package's bin/; test/distill-output.test.js
+      # calls tools through it and skips those tests when it is missing.
+      - name: Build aid into mcp-npm/bin
+        working-directory: ${{ github.workspace }}
+        run: CGO_ENABLED=1 CGO_CFLAGS="-O2 -w" go build -tags cgo -o mcp-npm/bin/aid ./cmd/aid
+      - name: Test
+        env:
+          # A missing binary fails the tests that need it instead of skipping them.
+          AID_MCP_REQUIRE_BINARY: '1'
+        run: npm test
