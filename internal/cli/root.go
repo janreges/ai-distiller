@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dustin/go-humanize"
 	"github.com/janreges/ai-distiller/internal/ai"
 	"github.com/janreges/ai-distiller/internal/aiactions"
 	"github.com/janreges/ai-distiller/internal/debug"
@@ -463,12 +464,11 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 
 	// Process the input
 	var result ir.DistilledNode
+	var depStats *processor.DependencyStats // set with --dependency-aware
 	if procOpts.SymbolResolution {
 		var stats processor.DependencyStats
 		result, stats, err = proc.ProcessWithDependencies(absPaths, procOpts)
-		if err == nil && stats.Followed == 0 {
-			printNothingFollowedNote(args, absPaths, stats)
-		}
+		depStats = &stats
 	} else {
 		result, err = proc.ProcessPaths(absPaths, procOpts)
 	}
@@ -577,6 +577,13 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 	}
 
 	// Notes on stderr, whatever --summary-type says, before the summary
+	if depStats != nil {
+		if depStats.Followed == 0 {
+			printNothingFollowedNote(args, absPaths, *depStats)
+		} else {
+			printFollowedNote(*depStats, procOpts.MaxDepth, len(outputStr))
+		}
+	}
 	printUnmatchedExpandNote(procOpts)
 
 	// Print advanced summary to stderr (only when not using stdin)
@@ -672,6 +679,29 @@ func printUnmatchedExpandNote(opts processor.ProcessOptions) {
 		what = "patterns"
 	}
 	fmt.Fprintf(os.Stderr, "Note: --expand %s %s matched no symbol the output shows\n", what, strings.Join(quoted, ", "))
+}
+
+// printFollowedNote tells on stderr, in one line, how many files
+// --dependency-aware added, from how many levels of imports, and how large
+// the whole output became, so a run that pulled in far more than expected
+// is noticed without -v. When files came from below the direct imports it
+// says that --max-depth=1 keeps only those.
+func printFollowedNote(stats processor.DependencyStats, maxDepth, outputBytes int) {
+	files := "files"
+	if stats.Followed == 1 {
+		files = "file"
+	}
+	levels := "levels"
+	if stats.Depth == 1 {
+		levels = "level"
+	}
+	// The size in the units of the summary line (humanize: 1 kB = 1000 B).
+	note := fmt.Sprintf("Note: --dependency-aware added %d imported %s from %d %s of imports (--max-depth=%d); the output is %s",
+		stats.Followed, files, stats.Depth, levels, maxDepth, humanize.Bytes(uint64(outputBytes)))
+	if stats.Depth > 1 {
+		note += "; --max-depth=1 keeps only the direct imports"
+	}
+	fmt.Fprintln(os.Stderr, note)
 }
 
 // maxNotedSkips is how many skipped imports the stderr note names.

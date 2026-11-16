@@ -325,9 +325,14 @@ EXPERIMENTAL
                                and with the same flags (regex-based); a directory adds the files outside
                                it that it imports; never leaves the repository (.git) or
                                AID_CONFINE_ROOT, and followed
-                               files pass --include, --exclude and .aidignore; a note on stderr when
-                               nothing can be followed (default: off; behaviour may change)
-    --max-depth N              EXPERIMENTAL: levels of imports --dependency-aware follows (default: 2)
+                               files pass --include, --exclude and .aidignore. Go follows packages:
+                               a Go file brings the other files of its package, and an imported
+                               package of the module brings all its non-test files. A note on
+                               stderr says how many files were added, from how many levels of
+                               imports, and the output size, or why nothing could be followed
+                               (default: off; behaviour may change)
+    --max-depth N              EXPERIMENTAL: levels of imports --dependency-aware follows (default: 2);
+                               1 keeps only the files the input imports directly
 
 SUPPORTED LANGUAGES
 

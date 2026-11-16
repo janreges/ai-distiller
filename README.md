@@ -207,6 +207,14 @@ The tree-sitter grammars are compiled into the `aid` binary through cgo - zero e
 
 The analysis is heuristic: imports are found with regular expressions (Go imports with `go/parser`, JavaScript and TypeScript imports from the tree-sitter tree, so text in strings and comments never counts) and resolved to files on disk. It does not work out which symbols the entry file uses, so a followed file is distilled whole. Imports of the standard library and of installed packages are not followed. When no import resolves to a project file aid can distill, aid prints the entry file alone and says so in one line on stderr.
 
+Go follows packages, not files, because a Go package is the unit that compiles together: a Go file brings the other files of its package (same directory and `package` clause, no `_test.go`) at the first level, and an imported package of the module brings all its non-test files. In chi, `middleware/logger.go` adds the 30 other files of `middleware` at depth 1.
+
+When files were followed, one line on stderr says how many, from how many levels of imports, and how large the whole output is; when they came from below the direct imports it adds that `--max-depth=1` keeps only those:
+
+```text
+Note: --dependency-aware added 102 imported files from 2 levels of imports (--max-depth=2); the output is 472 kB; --max-depth=1 keeps only the direct imports
+```
+
 Following never leaves the repository: a file whose real path (symlinks resolved) lies outside the nearest directory above the input that holds `.git` is not read, and neither are the `go.mod`, `Cargo.toml`, `tsconfig.json` or `composer.json` files there. Without `.git`, the boundary is the [project root](#-smart-project-root-detection) aid detects from the working directory (a marker or `AID_PROJECT_ROOT`) when it holds the input, else the input's directory; the working directory that aid falls back to without a marker is never a boundary. With `AID_CONFINE_ROOT` set (as the MCP server does), following also stays inside that directory, and project files above it are not read.
 
 Followed files pass the selection rules of a directory walk: `--include`, `--exclude`, every `.aidignore` from the repository top down to the file's directory, and the directories a walk skips by default (`node_modules`, `vendor`, `build`, ...). The patterns match the path aid prints without its leading `../`, so the directories that hold the input never match. A file the rules leave out is not read, so its imports are not followed either. The input itself is not filtered, as without the flag, and `--recursive=0` limits only the walk of a directory input.
@@ -231,7 +239,7 @@ aid src/components --dependency-aware
 
 ### What is followed, per language
 
-"Measured" counts the files aid added to the entry file in public repositories (`git clone --depth 1`, 2026-11-16) at the given `--max-depth`; `-v` prints the count. A followed file whose distillation is empty prints no block. Languages without a measurement have not been checked on a real project.
+"Measured" counts the files aid added to the entry file in public repositories (`git clone --depth 1`, 2026-11-16) at the given `--max-depth`; the note on stderr prints the count. A followed file whose distillation is empty prints no block. Languages without a measurement have not been checked on a real project.
 
 | Language | Imports that are followed | Measured |
 |---|---|---|

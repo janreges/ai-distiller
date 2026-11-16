@@ -1,9 +1,12 @@
 package conformance
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/dustin/go-humanize"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -49,6 +52,47 @@ func TestExpandNoteNamesOnlyUnmatchedPatterns(t *testing.T) {
 	_, stderr, code = aidRun(t, data, strings.NewReader("def conf_public():\n    return 1\n"), "--lang=python", "--expand=NoSuchConfSymbol")
 	require.Equal(t, 0, code, stderr)
 	assert.Equal(t, `Note: --expand pattern "NoSuchConfSymbol" matched no symbol the output shows`+"\n", stderr)
+}
+
+// sizeText prints a byte count as the notes and the summary line do.
+func sizeText(n int) string {
+	return humanize.Bytes(uint64(n))
+}
+
+// When --dependency-aware followed files, one note gives how many, the
+// deepest level of imports they came from, --max-depth and the size of the
+// whole output; it adds that --max-depth=1 keeps only the direct imports
+// when files came from deeper.
+func TestDependencyAwareNoteCountsWhatItAdded(t *testing.T) {
+	// main.py imports models.py and services/mailer.py (level 1), which
+	// imports services/templates.py (level 2).
+	out, stderr := runDepAware(t, "python/app/main.py")
+	assert.Equal(t, "Note: --dependency-aware added 3 imported files from 2 levels of imports (--max-depth=2); the output is "+
+		sizeText(len(out))+"; --max-depth=1 keeps only the direct imports\n", stderr)
+
+	out, stderr = runDepAware(t, "python/app/main.py", "--max-depth=1")
+	assert.Equal(t, "Note: --dependency-aware added 2 imported files from 1 level of imports (--max-depth=1); the output is "+
+		sizeText(len(out))+"\n", stderr)
+
+	// mailer.py imports models.py and templates.py, which import nothing:
+	// one level although two were allowed, so no advice.
+	out, stderr = runDepAware(t, "python/app/services/mailer.py")
+	assert.Equal(t, "Note: --dependency-aware added 2 imported files from 1 level of imports (--max-depth=2); the output is "+
+		sizeText(len(out))+"\n", stderr)
+
+	// The note does not depend on --summary-type and comes before the
+	// summary; the size is that of the file written.
+	dir := t.TempDir()
+	outFile := filepath.Join(dir, "out.txt")
+	_, stderr, code := aidRunEnv(t, depAwareDir(t), aidEnv("NO_COLOR=1"), nil, "python/app/main.py", "--dependency-aware", "-o", outFile, "--summary-type=ci-friendly")
+	require.Equal(t, 0, code, stderr)
+	written, err := os.ReadFile(outFile)
+	require.NoError(t, err)
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	require.GreaterOrEqual(t, len(lines), 2, stderr)
+	assert.Equal(t, "Note: --dependency-aware added 3 imported files from 2 levels of imports (--max-depth=2); the output is "+
+		sizeText(len(written))+"; --max-depth=1 keeps only the direct imports", lines[0])
+	assert.True(t, strings.HasPrefix(lines[1], "[aid] "), lines[1])
 }
 
 // A pattern that names a member hidden at the chosen visibility matched

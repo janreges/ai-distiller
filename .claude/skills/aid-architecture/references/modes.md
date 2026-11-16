@@ -211,7 +211,13 @@ autoload of `composer.json` (`internal/processor/dependency_php.go`). Go
 reads the import declarations with `go/parser` (`goImportPaths`), and
 TypeScript and JavaScript take the specifiers from the tree-sitter tree
 (`jsImportSpecifiers`), so text in strings and comments never counts; the
-others use regular expressions. The
+others use regular expressions. Go follows packages, not files
+(`internal/processor/dependency_go.go#DependencyAnalyzer.extractGoImports`):
+a Go file's imports are the other non-test files of its package (same
+directory and package clause), then every non-test file of each imported
+package of its module or of a module `go.mod` replaces with a local
+directory, so chi's `middleware/logger.go` brings its 30 package siblings at
+depth 1. The
 other extractors in `dependency.go` match paths next to the importing file.
 README's "What is followed, per language" table lists what each one follows
 and what was measured on real repositories.
@@ -237,9 +243,14 @@ line names the first three with their reason, then `and N more`
 (`DependencyStats.Skipped`). It gives no advice to pass `-v`, which an MCP
 client cannot do.
 
-No symbol is resolved: a followed file is distilled whole. When nothing is
-followed, `runDistiller` prints one `Note:` line on stderr
-(`internal/cli/root.go#printNothingFollowedNote`) and exits 0. Stdin never
+No symbol is resolved: a followed file is distilled whole. After the
+output is written, whatever `--summary-type` says, `runDistiller` prints one
+`Note:` line on stderr: when files were followed,
+`internal/cli/root.go#printFollowedNote` gives their count, the deepest
+level they came from (`DependencyStats.Depth`), `--max-depth` and the size of
+the whole output, plus `--max-depth=1 keeps only the direct imports` when
+that level is above 1; when nothing was followed,
+`internal/cli/root.go#printNothingFollowedNote` says so (exit 0). Stdin never
 reaches it; the MCP tool `distill_with_dependencies` uses it. CLI tests:
 `internal/conformance/dependency_aware_test.go`, fixtures in
 `internal/conformance/testdata/depaware/`.
