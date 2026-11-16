@@ -69,10 +69,11 @@
   name. Every other export statement (a re-export, an export list, `export
   default <expression>`, `export = x`, `export as namespace Lib` with
   `Namespace`) is a `DistilledExport`
-  (`internal/language/esutil/esutil.go#Export`). `export default <value>` and
-  `export = <value>` are left out when the value holds no function and its
-  signature is longer than `internal/language/esutil/esutil.go#MaxValueLen`
-  (80) or holds a string or template literal that spans lines. An import alias, `import G =
+  (`internal/language/esutil/esutil.go#Export`). The `Value` of `export
+  default <value>` and `export = <value>` is the signature of a function or a
+  call that takes one, else the value under the same rule as a constant's
+  (`internal/language/esutil/esutil.go#Value`, below); `Implementation` is the
+  value as written when that differs. An import alias, `import G =
   ns.H`, is a `DistilledImport` with the import type `alias`, the entity name as
   `Module` and the symbol `*` aliased `G`; `export import G = ns.H` sets
   `IsExport` (`internal/language/typescript/ast_parser.go#ASTParser.parseImportAlias`).
@@ -99,6 +100,12 @@
   quotes around `...`, also in a parameter default) and `Implementation` the
   whole initializer, which the stripper keeps only with `--implementation=1`
   (`internal/language/typescript/ast_parser.go#ASTParser.parseVariableDeclaration`).
+  Any other initializer is `DefaultValue` as written when it is on one line
+  and at most `internal/language/esutil/esutil.go#MaxValueLen` (80)
+  characters long, else a placeholder of its kind with the whole initializer
+  as `Implementation` (`internal/language/esutil/esutil.go#Placeholder`):
+  `{...}`, `[...]`, `configureStore(...)`, `z.object(...).strict()`, `new
+  Map(...)`, ``styled.div`...` ``, `{...} as const`, else `...`.
 - Structural interface satisfaction
   (`internal/language/typescript/ast_parser.go#ASTParser.analyzeInterfaceSatisfaction`)
   is not called; only an explicit `implements` clause fills `Implements`.

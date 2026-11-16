@@ -160,3 +160,21 @@ func TestStructuredFormatsShowFieldImplementation(t *testing.T) {
 		assert.Contains(t, out[format], "memo(function L() { return 1; })", format)
 	}
 }
+
+// `export default` and `export =` print their placeholder value, and the
+// whole value when they keep their Implementation; every structured format
+// shows that implementation.
+func TestESExportImplementation(t *testing.T) {
+	exp := &ir.DistilledExport{IsDefault: true, Value: "{...}", Implementation: "{\n  a: 1,\n  b: 2,\n}"}
+	assert.Equal(t, "export default {\n    a: 1,\n    b: 2,\n}\n", tsFormat(t, exp, 0))
+	assert.Equal(t, "export default {\n    a: 1,\n    b: 2,\n}\n", jsFormat(t, exp, 0))
+	tmpl := &ir.DistilledExport{Value: "...", Implementation: "`\nline\n  two\n`"}
+	assert.Equal(t, "export = `\nline\n  two\n`\n", tsFormat(t, tmpl, 0))
+
+	file := &ir.DistilledFile{Path: "t.ts", Language: "typescript", Children: []ir.DistilledNode{exp}}
+	out := structuredOutputs(t, file)
+	assert.Contains(t, out["jsonl"], `"implementation":"{\n  a: 1,\n  b: 2,\n}"`)
+	assert.Contains(t, out["json-structured"], `"implementation": "{\n  a: 1,\n  b: 2,\n}"`)
+	assert.Contains(t, out["xml"], "      <export value=\"{...}\" is_default=\"true\">\n        <implementation><![CDATA[\n{\n  a: 1,\n  b: 2,\n}\n"+
+		"        ]]></implementation>\n      </export>\n")
+}

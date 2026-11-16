@@ -43,7 +43,7 @@ func (f *TypeScriptFormatter) formatNode(w io.Writer, node ir.DistilledNode, ind
 	case *ir.DistilledImport:
 		return f.formatImport(w, n)
 	case *ir.DistilledExport:
-		fmt.Fprintf(w, "%s%s\n", strings.Repeat("    ", indent), esExportLine(n))
+		writeExport(w, n, strings.Repeat("    ", indent))
 		return nil
 	case *ir.DistilledClass:
 		return f.formatClass(w, n, indent)

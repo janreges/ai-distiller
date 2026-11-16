@@ -80,7 +80,17 @@ var fixtures = []fixture{
 		check{Cap: "import-equals-alias-unfiltered", Flags: []string{"--filter-imports=false"},
 			Contains: []string{"import ConfAliasGone = confNs.ConfUnused"}},
 		check{Cap: "export-as-namespace", Contains: []string{"export as namespace ConfLib"}},
-		check{Cap: "export-equals-value-cap", NotContains: []string{"confExportEq"}},
+		check{Cap: "export-value-placeholder", Contains: []string{"export = {...}"}, NotContains: []string{"confExportEq"}},
+		check{Cap: "export-value-implementation", Flags: []string{"--implementation=1"},
+			Contains: []string{"export = {\n    confExportEqA: 'aaaaaaaaaaaaaaaaaaaa',\n"}},
+		check{Cap: "const-value-placeholder", Contains: []string{
+			"export const confPolicies = {...}\n",
+			"export const confHandlers = [...]\n",
+			"export const confRoles = {...} as const\n",
+			"export const confStore = confConfigure(...)\n"}},
+		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
+			"export const confPolicies = {\n    confCanEdit: (confU: string) => true,\n}\n",
+			"export const confStore = confConfigure({\n    confReducer: confRoot,\n})\n"}},
 		check{Cap: "wrapper-call-long-object-argument", Contains: []string{`export const confCtor = confMake("ConfCtor", (confInst), {...})`}},
 		check{Cap: "export-import-require", Contains: []string{"export import confReq = require('conf-req')"}},
 		check{Cap: "import-names-with-dollar", Contains: []string{

@@ -17,14 +17,14 @@ declaration, so a parser has to fill them.
 | `DistilledFile` | yes (`Children`, JSON `nodes`) | `Path`, `Language`, `Version`, `Errors` (`DistilledError`: `Message`, `Severity`) |
 | `DistilledPackage` | yes | `Name` |
 | `DistilledImport` | no | `ImportType` (`import`, `from`, `require`, `alias`, `use`, `include`, `namespace`, ...), `Module`, `Symbols` (`Name`, `Alias`, `IsType`; in JavaScript and TypeScript a default import is `Name` `default` with the local name as `Alias`, a namespace import `*` with its alias), `IsType`, `IsExport` (TypeScript `export import G = ns.H` and `export import x = require('m')`) |
-| `DistilledExport` | no | JavaScript and TypeScript only: an export statement that declares nothing. `Module` (empty for names of the file), `Symbols` (as an import's; `*` re-exports everything), `Value` (the expression of `export default` or `export =`, function bodies left out), `IsDefault`, `IsType`, `Namespace` (TypeScript `export as namespace Lib`). Public API: `--imports=0` keeps it, `--public=0` removes it |
+| `DistilledExport` | no | JavaScript and TypeScript only: an export statement that declares nothing. `Module` (empty for names of the file), `Symbols` (as an import's; `*` re-exports everything), `Value` (the expression of `export default` or `export =`: function bodies left out, or as written when short and on one line, else a placeholder such as `{...}`), `Implementation` (that expression as written when it differs from `Value`; kept only with `--implementation=1`), `IsDefault`, `IsType`, `Namespace` (TypeScript `export as namespace Lib`). Public API: `--imports=0` keeps it, `--public=0` removes it |
 | `DistilledClass` | yes | `Name`, `Visibility`, `Modifiers`, `Decorators`, `TypeParams`, `Extends`, `Implements`, `Mixins`, `Deprecated`, `Description`, `APIDocblock` |
 | `DistilledInterface` | yes | `Name`, `Visibility`, `Modifiers`, `TypeParams`, `Extends`, `Permits` |
 | `DistilledStruct` | yes | `Name`, `Visibility`, `TypeParams` |
 | `DistilledEnum` | yes | `Name`, `Visibility`, `Modifiers` (TypeScript: `export`), `Type` |
 | `DistilledTypeAlias` | no | `Name`, `Visibility`, `Modifiers`, `TypeParams`, `Type` |
 | `DistilledFunction` | no | `Name`, `Visibility`, `Modifiers`, `Decorators`, `TypeParams`, `Parameters`, `Returns`, `Throws`, `Implementation`, `Deprecated`, `Description` |
-| `DistilledField` | no | `Name`, `Visibility`, `Modifiers`, `Type`, `DefaultValue`, `Decorators`, `IsProperty`, `HasGetter`, `HasSetter`, `GetterVisibility`, `SetterVisibility`; `Implementation` (JavaScript and TypeScript only): the whole initializer when `DefaultValue` is its signature with function bodies left out |
+| `DistilledField` | no | `Name`, `Visibility`, `Modifiers`, `Type`, `DefaultValue`, `Decorators`, `IsProperty`, `HasGetter`, `HasSetter`, `GetterVisibility`, `SetterVisibility`; `Implementation` (JavaScript and TypeScript only): the whole initializer when `DefaultValue` is its signature with function bodies left out or a placeholder (`{...}`, `configureStore(...)`) |
 | `DistilledComment` | no | `Text` (without delimiters), `Format`, `Inner` |
 | `DistilledRawContent` | no | `Content`, printed as is |
 

@@ -184,6 +184,13 @@ func (s *Stripper) Visit(node ir.DistilledNode) ir.DistilledNode {
 		if s.options.RemovePublic {
 			return nil
 		}
+		// The whole expression of `export default` or `export =` is
+		// implementation, like a variable's initializer.
+		if s.options.RemoveImplementations && n.Implementation != "" {
+			result := *n
+			result.Implementation = ""
+			return &result
+		}
 		return n
 
 	case *ir.DistilledFunction:

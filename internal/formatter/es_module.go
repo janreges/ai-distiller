@@ -65,6 +65,32 @@ func esImportLine(imp *ir.DistilledImport) string {
 	return fmt.Sprintf("import %s%s from '%s'", typePrefix, strings.Join(clause, ", "), imp.Module)
 }
 
+// writeExport prints an export statement that declares nothing at indent:
+// esExportLine, or with --implementation=1 the whole expression of
+// `export default` or `export =` (the export's Implementation) as written.
+func writeExport(w io.Writer, exp *ir.DistilledExport, indent string) {
+	if exp.Implementation != "" && exp.Namespace == "" {
+		keyword := "export ="
+		if exp.IsDefault {
+			keyword = "export default"
+		}
+		fmt.Fprint(w, indent+keyword, renderValue(exp.Implementation, indent))
+		return
+	}
+	fmt.Fprintf(w, "%s%s\n", indent, esExportLine(exp))
+}
+
+// renderValue renders the whole expression of a variable or export, which
+// starts on the line of its `=` or `export default`, as renderBody does. A
+// string or template literal is printed as written, its lines unmoved: they
+// are its content.
+func renderValue(impl, indent string) string {
+	if strings.HasPrefix(impl, "`") || strings.HasPrefix(impl, "'") || strings.HasPrefix(impl, `"`) {
+		return " " + impl + "\n"
+	}
+	return renderBody(impl, indent)
+}
+
 // esExportLine returns an export statement that declares nothing as the
 // source wrote it, the module in single quotes like an import's:
 //
@@ -166,7 +192,7 @@ func esSpecifier(sym ir.ImportedSymbol) string {
 func writeInitializer(w io.Writer, field *ir.DistilledField) {
 	switch {
 	case field.Implementation != "":
-		fmt.Fprint(w, " =", renderBody(field.Implementation, ""))
+		fmt.Fprint(w, " =", renderValue(field.Implementation, ""))
 	case field.DefaultValue != "":
 		fmt.Fprintf(w, " = %s\n", field.DefaultValue)
 	default:

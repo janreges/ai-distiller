@@ -169,17 +169,33 @@ func TestESJSDocUnclosedBrace(t *testing.T) {
 	assert.Equal(t, "export function f(a, b: string) -> number", lines[len(lines)-1])
 }
 
-// `export =` and `export default` leave out a value over the cap that holds
-// no function.
-func TestESExportValueCap(t *testing.T) {
+// `export =` and `export default` with a value that holds no function and is
+// over the cap or spans lines print a placeholder of its kind, so the reader
+// sees that the export exists; --implementation=1 prints the value whole.
+func TestESExportValuePlaceholder(t *testing.T) {
 	long := "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n  beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',\n" +
 		"  gamma: 'cccccccccccccccccccccccccc',\n  delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],\n};\n"
-	for _, stmt := range []string{"export = ", "export default "} {
-		assert.Equal(t, []string{"", "export interface Keep {", "}"},
-			distillES(t, "expeq.ts", "export interface Keep {}\n"+stmt+long, esDefault), stmt)
+	for _, stmt := range []string{"export =", "export default"} {
+		assert.Equal(t, []string{"", "export interface Keep {", "}", stmt + " {...}"},
+			distillES(t, "expeq.ts", "export interface Keep {}\n"+stmt+" "+long, esDefault), stmt)
+		assert.Equal(t, []string{"", "export interface Keep {", "}", stmt + " {",
+			"    alpha: 'aaaaaaaaaaaaaaaaaaaa',",
+			"    beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',",
+			"    gamma: 'cccccccccccccccccccccccccc',",
+			"    delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],",
+			"}"},
+			distillES(t, "expeq.ts", "export interface Keep {}\n"+stmt+" "+long, esImpl), stmt)
 	}
 	assert.Equal(t, []string{"", "export interface Keep {", "}", "export = { a: 1 }"},
 		distillES(t, "expeq.ts", "export interface Keep {}\nexport = { a: 1 };\n", esDefault))
+	assert.Equal(t, []string{"export default defineConfig(...)"},
+		distillES(t, "vite.config.js", "export default defineConfig({\n  plugins: [react()],\n});\n", esDefault))
+	// The function of `export default` keeps its body with
+	// --implementation=1, as a declared function does.
+	assert.Equal(t, []string{"export default memo(function List(props))"},
+		distillES(t, "list.js", "export default memo(function List(props) {\n  return props.a;\n});\n", esDefault))
+	assert.Equal(t, []string{"export default memo(function List(props) {", "    return props.a;", "})"},
+		distillES(t, "list.js", "export default memo(function List(props) {\n  return props.a;\n});\n", esImpl))
 }
 
 // In a constant initialised with a call that takes a function, an object
@@ -201,14 +217,21 @@ func TestESLongObjectArgumentInWrapperCall(t *testing.T) {
 }
 
 // A string or template literal that spans lines keeps each declaration on
-// one line: in a signature it reads as its quotes around three dots, and an
-// `export default` value without a function that holds one is left out.
+// one line: in a signature it reads as its quotes around three dots, and as
+// an `export default` value it is a placeholder. --implementation=1 prints
+// it as written, its lines unmoved.
 func TestESMultiLineLiteralKeepsOneLine(t *testing.T) {
 	ts := "export function e(t = `multi\nline`): void {}\nexport default `\n<b>x</b>\n`;\n"
-	assert.Equal(t, []string{"export function e(t = `...`): void"}, distillES(t, "tmpl.ts", ts, esDefault))
+	assert.Equal(t, []string{"export function e(t = `...`): void", "export default ..."}, distillES(t, "tmpl.ts", ts, esDefault))
 
 	js := "export const C = styled(Base)((p) => p.a, `\n  color: red;\n`);\nexport default `\nx\n`;\n"
-	assert.Equal(t, []string{"export const C = styled(Base)((p), `...`)"}, distillES(t, "tmpl.js", js, esDefault))
+	assert.Equal(t, []string{"export const C = styled(Base)((p), `...`)", "export default ..."}, distillES(t, "tmpl.js", js, esDefault))
+
+	tmpl := "export const Q = `\nquery {\n  user\n}\n`;\nexport default `\n<b>x</b>\n`;\n"
+	for _, name := range []string{"q.ts", "q.js"} {
+		assert.Equal(t, []string{"export const Q = `", "query {", "  user", "}", "`", "export default `", "<b>x</b>", "`"},
+			distillES(t, name, tmpl, esImpl), name)
+	}
 }
 
 // --expand NAME keeps the body of a getter, setter or generator called NAME.

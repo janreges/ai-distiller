@@ -2,6 +2,7 @@ package esutil
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/janreges/ai-distiller/internal/ir"
@@ -76,6 +77,56 @@ func TestSignature(t *testing.T) {
 	}
 }
 
+func TestValue(t *testing.T) {
+	long := strings.Repeat("x", MaxValueLen)
+	for _, tc := range []struct {
+		src, want string
+		elided    bool
+	}{
+		// Short and on one line: as written.
+		{"const a = { a: 1, b: \"x\" };", `{ a: 1, b: "x" }`, false},
+		{"const a = [1, 2];", "[1, 2]", false},
+		{"const a = 'short';", "'short'", false},
+		// Over several lines or over the cap: a placeholder of its kind.
+		{"const a = {\n  a: 1,\n};", "{...}", true},
+		{"const a = [\n  1,\n];", "[...]", true},
+		{"const a = '" + long + "';", "...", true},
+		{"const a = `\nmulti\n`;", "...", true},
+		{"const a = {\n  a: 1,\n} as const;", "{...} as const", true},
+		{"const a = {\n  a: 1,\n} satisfies Record<string, number>;", "{...} satisfies Record<string, number>", true},
+		{"const a = {\n  a: 1,\n} as unknown as Record<string, number>;", "{...} as unknown as Record<string, number>", true},
+		{"const a = ((s) =>\n  s) as typeof zustand.createStore;", "... as typeof zustand.createStore", true},
+		{"const a = configureStore({\n  reducer,\n});", "configureStore(...)", true},
+		{"const a = createSlice<State>({ name: '" + long + "' });", "createSlice<State>(...)", true},
+		{"const a = z\n  .object({\n    name: z.string(),\n  })\n  .strict();", "z.object(...).strict()", true},
+		{"const a = connect(mapState, mapDispatch)(\n  View,\n);", "connect(mapState, mapDispatch)(...)", true},
+		{"const a = api?.get!<T>(\n  1,\n);", "api?.get!<T>(...)", true},
+		{"const a = new Map([\n  ['a', 1],\n]);", "new Map(...)", true},
+		{"const a = new Foo.Bar<T>(\n  1,\n).baz(/* none */);", "new Foo.Bar<T>(...).baz()", true},
+		{"const a = styled.div`\n  color: red;\n`;", "styled.div`...`", true},
+		// Anything else, or a placeholder over the cap: three dots.
+		{"const a = 1 +\n  2;", "...", true},
+		{"const a = cond\n  ? 1\n  : 2;", "...", true},
+		{"const a = obj[key](\n  1,\n);", "obj[key](...)", true},
+		{"const a = obj[\n  key\n](1);", "...", true},
+		{"const a = " + long + "." + long + "(\n  1,\n);", "...", true},
+	} {
+		t.Run(tc.src, func(t *testing.T) {
+			firstStatement(t, tc.src, false, func(stmt *sitter.Node, source []byte) {
+				got, elided := Value(initializer(stmt), source)
+				assert.Equal(t, tc.want, got)
+				assert.Equal(t, tc.elided, elided)
+			})
+		})
+	}
+	// The JavaScript grammar gives the same nodes.
+	firstStatement(t, "const a = {\n  a: 1,\n};", true, func(stmt *sitter.Node, source []byte) {
+		got, elided := Value(initializer(stmt), source)
+		assert.Equal(t, "{...}", got)
+		assert.True(t, elided)
+	})
+}
+
 func TestContainsJSX(t *testing.T) {
 	for src, want := range map[string]bool{
 		"const a = <div />;":                           true,
@@ -139,25 +190,27 @@ func TestExport(t *testing.T) {
 		{`export type { T } from "./t";`, &ir.DistilledExport{Module: "./t", IsType: true, Symbols: []ir.ImportedSymbol{sym("T", "")}}},
 		{`export { type P, V };`, &ir.DistilledExport{Symbols: []ir.ImportedSymbol{{Name: "P", IsType: true}, sym("V", "")}}},
 		{`export default Inner;`, &ir.DistilledExport{IsDefault: true, Value: "Inner"}},
-		{"export default connect(\n  a,\n  b,\n)(View);", &ir.DistilledExport{IsDefault: true, Value: "connect(a, b)(View)"}},
-		{"export default memo(function L() {\n  return 1;\n});", &ir.DistilledExport{IsDefault: true, Value: "memo(function L())"}},
+		{"export default memo(function L() {\n  return 1;\n});", &ir.DistilledExport{IsDefault: true, Value: "memo(function L())", Implementation: "memo(function L() {\n  return 1;\n})"}},
 		{`export = Foo;`, &ir.DistilledExport{Value: "Foo"}},
 		{`export as namespace Lib;`, &ir.DistilledExport{Namespace: "Lib"}},
-		// Declarations and class expressions are the processor's; a long
-		// value without a function is left out.
+		// Declarations and class expressions are the processor's.
 		{`export class K {}`, nil},
 		{`export default function main() {}`, nil},
 		{`export default class {}`, nil},
-		{"export default {\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n};", nil},
-		// A value that spans lines and holds no function is left out like
-		// one over the cap; a function keeps its signature on one line.
-		{"export default `\n<b>x</b>\n`;", nil},
-		{"export = \"a\\\nb\";", nil},
-		{"export default (t = `multi\nline`) => t;", &ir.DistilledExport{IsDefault: true, Value: "(t = `...`)"}},
-		// `export =` has the same cap.
-		{"export = {\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n  beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',\n  gamma: 'cccccccccccccccccccccccccc',\n  delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],\n};", nil},
+		// A value without a function that spans lines or is over the cap
+		// reads as a placeholder of its kind, the whole value is the
+		// Implementation; a function keeps its signature on one line.
+		{"export default connect(\n  a,\n  b,\n)(View);", &ir.DistilledExport{IsDefault: true, Value: "connect(...)(...)", Implementation: "connect(\n  a,\n  b,\n)(View)"}},
+		{"export default {\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n};",
+			&ir.DistilledExport{IsDefault: true, Value: "{...}", Implementation: "{\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n}"}},
+		{"export default `\n<b>x</b>\n`;", &ir.DistilledExport{IsDefault: true, Value: "...", Implementation: "`\n<b>x</b>\n`"}},
+		{"export = \"a\\\nb\";", &ir.DistilledExport{Value: "...", Implementation: "\"a\\\nb\""}},
+		{"export default (t = `multi\nline`) => t;", &ir.DistilledExport{IsDefault: true, Value: "(t = `...`)", Implementation: "(t = `multi\nline`) => t"}},
+		// `export =` has the same rule.
+		{"export = {\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n};", &ir.DistilledExport{Value: "{...}", Implementation: "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n}"}},
 		{"export = connect(\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,\n)(function V() {});",
-			&ir.DistilledExport{Value: "connect(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)(function V())"}},
+			&ir.DistilledExport{Value: "connect(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)(function V())",
+				Implementation: "connect(\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,\n)(function V() {})"}},
 	} {
 		t.Run(tc.src, func(t *testing.T) {
 			firstStatement(t, tc.src, false, func(stmt *sitter.Node, source []byte) {

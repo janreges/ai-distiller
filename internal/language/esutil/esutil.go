@@ -12,9 +12,123 @@ import (
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// MaxValueLen is the longest expression printed for `export default <expr>`
-// and `export = <expr>` when the expression holds no function.
+// MaxValueLen is the longest value printed as written: the initializer of a
+// variable, or the expression of `export default` or `export =`, that holds
+// no function (Value). It also caps a placeholder (Placeholder).
 const MaxValueLen = 80
+
+// Value returns how a value that holds no function prints, and whether that
+// is a placeholder: the value as written when it is on one line and at most
+// MaxValueLen long, else its Placeholder.
+func Value(node *sitter.Node, source []byte) (string, bool) {
+	if v := text(node, source); !strings.Contains(v, "\n") && len(v) <= MaxValueLen {
+		return v, false
+	}
+	return Placeholder(node, source), true
+}
+
+// Placeholder returns what a value over MaxValueLen or over several lines
+// prints instead of itself, so the reader still sees that there is a value
+// and of which kind:
+//
+//	{ a: 1, ... }                  {...}
+//	[ 1, 2, ... ]                  [...]
+//	{ ... } as const               {...} as const (a short `as T` or `satisfies T` stays)
+//	configureStore({ ... })        configureStore(...)
+//	z.object({ ... }).strict()     z.object(...).strict()
+//	new Map([ ... ])               new Map(...)
+//	styled.div`...`                styled.div`...`
+//	anything else                  ...
+//
+// A call or `new` keeps its callee as written when that is on one line and
+// the placeholder fits MaxValueLen (`connect(mapState)(...)`), else as a
+// chain of names, member accesses and calls in which every argument list
+// that is not empty reads (...). A placeholder longer than MaxValueLen is
+// "..." too.
+func Placeholder(node *sitter.Node, source []byte) string {
+	if p := placeholder(node, source); p != "" && len(p) <= MaxValueLen {
+		return p
+	}
+	return "..."
+}
+
+func placeholder(node *sitter.Node, source []byte) string {
+	switch node.Kind() {
+	case "object":
+		return "{...}"
+	case "array":
+		return "[...]"
+	case "call_expression", "new_expression":
+		// The callee as written when it is on one line and short enough,
+		// else as a chain whose calls all read (...).
+		if args := node.ChildByFieldName("arguments"); args != nil {
+			callee := string(source[node.StartByte():args.StartByte()])
+			argsText, _ := callChain(args, source)
+			if p := callee + argsText; !strings.Contains(callee, "\n") && len(p) <= MaxValueLen {
+				return p
+			}
+		}
+		chain, _ := callChain(node, source)
+		return chain
+	case "as_expression", "satisfies_expression":
+		inner := node.NamedChild(0)
+		if inner == nil {
+			return ""
+		}
+		p := Placeholder(inner, source)
+		tail := strings.TrimSpace(string(source[inner.EndByte():node.EndByte()]))
+		if !strings.Contains(tail, "\n") && len(p)+1+len(tail) <= MaxValueLen {
+			return p + " " + tail
+		}
+		return p
+	}
+	return ""
+}
+
+// callChain returns the one-line text of a call, `new` or callee chain with
+// every argument list that is not empty read as (...) and a template
+// argument as `...`, and false when the chain holds anything but names,
+// member accesses, calls, `new`, `!` and type arguments.
+func callChain(node *sitter.Node, source []byte) (string, bool) {
+	switch node.Kind() {
+	case "identifier", "property_identifier", "private_property_identifier", "this", "super":
+		return text(node, source), true
+	case "type_arguments":
+		return Signature(node, source), true
+	case "template_string":
+		return "`...`", true
+	case "arguments":
+		for i := uint(0); i < node.NamedChildCount(); i++ {
+			if node.NamedChild(i).Kind() != "comment" {
+				return "(...)", true
+			}
+		}
+		return "()", true
+	case "member_expression", "call_expression", "new_expression", "non_null_expression",
+		"instantiation_expression", "optional_chain":
+	default:
+		return "", false
+	}
+	var b strings.Builder
+	for i := uint(0); i < node.ChildCount(); i++ {
+		child := node.Child(i)
+		switch {
+		case child == nil || child.Kind() == "comment":
+		case !child.IsNamed():
+			b.WriteString(text(child, source)) // . ?. ! new
+			if child.Kind() == "new" {
+				b.WriteString(" ")
+			}
+		default:
+			s, ok := callChain(child, source)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(s)
+		}
+	}
+	return b.String(), true
+}
 
 // IsFunction reports whether node is a function expression: an arrow
 // function, a function expression or a generator function.
@@ -139,8 +253,8 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 // after `(`, `[` or `<`, before `)`, `]`, `>`, `,` or `;`, and a trailing
 // comma before a closing bracket goes), so the result is one line. Strings
 // and template literals are kept verbatim, except one that spans lines: it
-// reads three dots between its own quote characters, as a value over the
-// cap is left out, so the signature stays on one line. In the signature of a call
+// reads three dots between its own quote characters, so the signature stays
+// on one line. In the signature of a call
 // that takes a function (TakesFunction), an object literal passed to a
 // call, at any depth, reads `{...}` when its own signature is longer than
 // MaxValueLen.
@@ -150,16 +264,9 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 //	core.$constructor("ZodType", (inst, def) => { ... }, { check(...chks) { ... }, ... })
 //	  -> core.$constructor("ZodType", (inst, def), {...})
 func Signature(node *sitter.Node, source []byte) string {
-	text, _ := signature(node, source)
-	return text
-}
-
-// signature returns Signature(node) and whether a string or template
-// literal in it spans lines.
-func signature(node *sitter.Node, source []byte) (string, bool) {
 	s := &signer{source: source, prevEnd: node.StartByte(), elideObjects: TakesFunction(node)}
 	s.walk(node)
-	return s.b.String(), s.multiLine
+	return s.b.String()
 }
 
 type signer struct {
@@ -170,7 +277,6 @@ type signer struct {
 	// elideObjects: an object literal argument longer than MaxValueLen
 	// reads {...}.
 	elideObjects bool
-	multiLine    bool // a string or template literal that spans lines was left out
 }
 
 func (s *signer) walk(node *sitter.Node) {
@@ -183,7 +289,6 @@ func (s *signer) walk(node *sitter.Node) {
 		if text := string(s.source[start:end]); strings.Contains(text, "\n") {
 			quote := text[:1]
 			s.emit(quote+"..."+quote, start, end)
-			s.multiLine = true
 			return
 		}
 		s.token(start, end)
@@ -306,10 +411,10 @@ func (s *signer) writeBreak(next string) {
 //	export = <expression>           Value (TypeScript)
 //	export as namespace Lib         Namespace (TypeScript)
 //
-// The statement is left out (nil) when the value of `export default` or
-// `export =` holds no function and its signature is longer than
-// MaxValueLen (a long object literal or configuration call) or holds a
-// string or template literal that spans lines.
+// The Value of `export default` or `export =` is the expression's Signature
+// when it is a function or a call that takes one, else its Value: as written
+// when short and on one line, else a placeholder (`export default {...}`).
+// Implementation is the expression as written when that differs from Value.
 func Export(node *sitter.Node, source []byte) *ir.DistilledExport {
 	if node.ChildByFieldName("declaration") != nil {
 		return nil
@@ -323,9 +428,7 @@ func Export(node *sitter.Node, source []byte) *ir.DistilledExport {
 			return nil
 		}
 		exp.IsDefault = true
-		if !exportValue(exp, value, source) {
-			return nil
-		}
+		exportValue(exp, value, source)
 		return exp
 	}
 	afterEquals, asNamespace := false, false
@@ -375,10 +478,8 @@ func Export(node *sitter.Node, source []byte) *ir.DistilledExport {
 			switch {
 			case asNamespace && child.Kind() == "identifier" && exp.Namespace == "":
 				exp.Namespace = text(child, source)
-			case afterEquals && child.IsNamed() && exp.Value == "":
-				if !exportValue(exp, child, source) {
-					return nil
-				}
+			case afterEquals && child.IsNamed() && child.Kind() != "comment" && exp.Value == "":
+				exportValue(exp, child, source)
 			}
 		}
 	}
@@ -388,13 +489,17 @@ func Export(node *sitter.Node, source []byte) *ir.DistilledExport {
 	return exp
 }
 
-// exportValue sets exp.Value to the signature of value and reports whether
-// the export is printed: a value that holds no function is not when its
-// signature is longer than MaxValueLen or a literal in it spans lines.
-func exportValue(exp *ir.DistilledExport, value *sitter.Node, source []byte) bool {
-	text, multiLine := signature(value, source)
-	exp.Value = text
-	return IsFunction(value) || TakesFunction(value) || (len(text) <= MaxValueLen && !multiLine)
+// exportValue sets exp.Value and exp.Implementation for value, the
+// expression of `export default` or `export =`.
+func exportValue(exp *ir.DistilledExport, value *sitter.Node, source []byte) {
+	if IsFunction(value) || TakesFunction(value) {
+		exp.Value = Signature(value, source)
+	} else {
+		exp.Value, _ = Value(value, source)
+	}
+	if whole := text(value, source); whole != exp.Value {
+		exp.Implementation = whole
+	}
 }
 
 // LocalNames returns the names of this file that exp exports: the names of

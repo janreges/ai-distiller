@@ -219,6 +219,13 @@ func (f *JSONStructuredFormatter) exportToStructured(n *ir.DistilledExport) map[
 	if n.Value != "" {
 		exp["value"] = n.Value
 	}
+	if n.Implementation != "" {
+		if f.options.Compact {
+			exp["has_implementation"] = true
+		} else {
+			exp["implementation"] = n.Implementation
+		}
+	}
 	if n.IsDefault {
 		exp["is_default"] = true
 	}

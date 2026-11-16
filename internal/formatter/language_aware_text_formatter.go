@@ -177,7 +177,7 @@ func (f *LanguageAwareTextFormatter) formatNodeGeneric(w io.Writer, node ir.Dist
 	case *ir.DistilledImport:
 		fmt.Fprintf(w, "import %s\n", n.Module)
 	case *ir.DistilledExport:
-		fmt.Fprintln(w, esExportLine(n))
+		writeExport(w, n, "")
 	case *ir.DistilledClass:
 		// Format class with modifiers and extends
 		modifiers := ""

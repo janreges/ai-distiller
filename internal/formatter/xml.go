@@ -166,7 +166,15 @@ func (f *XMLFormatter) formatNode(w io.Writer, node ir.DistilledNode, depth int)
 		}
 		f.writeAttr(w, "namespace", n.Namespace)
 		f.writeNodeAttrs(w, n)
-		f.writeSymbols(w, indent, "</export>", n.Symbols)
+		if n.Implementation != "" && !f.options.Compact {
+			// `export default` and `export =` have no symbols.
+			fmt.Fprintln(w, ">")
+			fmt.Fprintf(w, "%s  <implementation>%s</implementation>\n",
+				indent, cdata("\n"+n.Implementation+"\n"+indent+"  "))
+			fmt.Fprintf(w, "%s</export>\n", indent)
+		} else {
+			f.writeSymbols(w, indent, "</export>", n.Symbols)
+		}
 
 	case *ir.DistilledClass:
 		fmt.Fprintf(w, "%s<class", indent)

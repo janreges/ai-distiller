@@ -73,7 +73,7 @@ Fields per kind (`internal/formatter/jsonl.go#JSONLFormatter.nodeToJSON`):
 | Kind | Fields |
 |---|---|
 | `import` | `import_type`, `module`, `is_type`, `is_export`, `symbols` (`name`, `alias`, `is_type`) |
-| `export` | `module`, `symbols`, `value`, `is_default`, `is_type`, `namespace`; the name is the namespace, else the module, else `default`, else the value, else the exported names (`internal/formatter/jsonl.go#exportName`) |
+| `export` | `module`, `symbols`, `value`, `implementation` (the whole value of `export default` or `export =`, with `--implementation=1`), `is_default`, `is_type`, `namespace`; the name is the namespace, else the module, else `default`, else the value, else the exported names (`internal/formatter/jsonl.go#exportName`) |
 | `class` | `visibility`, `modifiers`, `extends`, `implements` |
 | `interface` | `visibility`, `modifiers`, `extends` |
 | `function` | `visibility`, `modifiers`, `parameters` (always, `[]` when empty; each `name`, `type`, `default`, `optional`, `variadic`, `reference`), `returns`, `implementation` |
@@ -164,7 +164,7 @@ Shape:
 - `structure` groups the file's top-level nodes
   (`internal/formatter/json_structured.go#JSONStructuredFormatter.structureNodes`):
   `packages` (`name`), `imports` (`type`, `module`, `is_type`, `is_export`, `symbols`),
-  `exports` (`module`, `symbols`, `value`, `is_default`, `is_type`, `namespace`), `classes`
+  `exports` (`module`, `symbols`, `value`, `implementation`, `is_default`, `is_type`, `namespace`), `classes`
   (`name`, `visibility`, `modifiers`, `extends`, `implements`, `members`),
   `interfaces` (`name`, `visibility`, `modifiers`, `extends`, `members`), `functions`
   (`name`, `visibility`, `modifiers`, `parameters` when there are any,
@@ -203,7 +203,8 @@ Shape:
   `<errors>` when there are any and the nodes under `<nodes>`, nested as in the
   IR (`internal/formatter/xml.go#XMLFormatter.formatNode`).
 - Elements: `<package name>`, `<import type module is_type is_export>` with `<symbol name alias is_type>`,
-  `<export module value is_default is_type namespace>` with the same `<symbol>` children,
+  `<export module value is_default is_type namespace>` with the same `<symbol>` children
+  (or an `<implementation>` child with `--implementation=1`),
   `<class name visibility modifiers>`, `<interface name visibility modifiers>`,
   `<struct>`, `<enum>`, `<function name visibility modifiers returns>` with
   `<parameters>` (`<parameter name type default optional variadic reference>`) and

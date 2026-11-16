@@ -79,11 +79,18 @@ type DistilledExport struct {
 	// of Module, as one namespace when it has an Alias.
 	Symbols []ImportedSymbol `json:"symbols,omitempty"`
 	// Value is the expression of `export default` (IsDefault) or of
-	// `export =`, as written, with the bodies of the functions in it left
-	// out.
-	Value     string `json:"value,omitempty"`
-	IsDefault bool   `json:"is_default,omitempty"`
-	IsType    bool   `json:"is_type,omitempty"` // `export type { T } ...`
+	// `export =`: a function or a call that takes one with the bodies of
+	// the functions left out, else the expression as written when it is
+	// short and on one line, else a placeholder of its kind (`{...}`,
+	// `[...]`, `defineConfig(...)`, `...`).
+	Value string `json:"value,omitempty"`
+	// Implementation is that expression as written when it differs from
+	// Value. Like a function's Implementation, the stripper keeps it only
+	// with --implementation=1, and the text formatters then print it
+	// instead of Value.
+	Implementation string `json:"implementation,omitempty"`
+	IsDefault      bool   `json:"is_default,omitempty"`
+	IsType         bool   `json:"is_type,omitempty"` // `export type { T } ...`
 	// Namespace is the global name of TypeScript's `export as namespace
 	// Lib` (the global of a UMD module).
 	Namespace string `json:"namespace,omitempty"`

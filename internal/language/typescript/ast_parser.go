@@ -1265,16 +1265,15 @@ func (p *ASTParser) typeFromAnnotation(node *sitter.Node) *ir.TypeRef {
 	return nil
 }
 
-// maxConstValueLen is the longest single-line initialiser printed for a constant.
-const maxConstValueLen = 80
-
 // parseVariableDeclaration parses variable declarations. A const or variable
 // initialised with an arrow function and without a type annotation is a
 // function. Any other variable is a field; when its initializer is a function
 // expression, a typed arrow function or a call that takes a function
 // (`forwardRef((props, ref) => ...)`), the field's DefaultValue is the
 // initializer's signature (esutil.Signature) and its Implementation the
-// initializer as written.
+// initializer as written. Any other initializer is esutil.Value: as written
+// when short and on one line, else a placeholder, with the initializer as
+// written as the Implementation.
 func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool) []ir.DistilledNode {
 	var nodes []ir.DistilledNode
 	// The keyword as written: const is final, let and var are their own.
@@ -1353,8 +1352,7 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 			}
 
 			// A function, or a call that takes one, keeps its signature and
-			// its full text; otherwise keep short single-line initialisers,
-			// as large literals would bloat the output.
+			// its full text.
 			switch {
 			case value == nil:
 			case esutil.IsFunction(value) || esutil.TakesFunction(value):
@@ -1362,14 +1360,12 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 				field.Implementation = p.nodeText(value)
 			default:
 				// A short single-line initialiser prints as written. A longer
-				// one prints elided ({...}, [...] or ...) so the reader still
-				// sees that the constant has a value and what kind it is, and
-				// --implementation=1 prints it whole.
-				if v := p.nodeText(value); !strings.Contains(v, "\n") && len(v) <= maxConstValueLen {
-					field.DefaultValue = v
-				} else {
-					field.DefaultValue = elidedValue(value, p.source)
-					field.Implementation = v
+				// one prints a placeholder of its kind ({...}, [...],
+				// configureStore(...), ...) so the reader still sees that the
+				// variable has a value, and --implementation=1 prints it whole.
+				var elided bool
+				if field.DefaultValue, elided = esutil.Value(value, p.source); elided {
+					field.Implementation = p.nodeText(value)
 				}
 			}
 
@@ -1378,30 +1374,6 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 	}
 
 	return nodes
-}
-
-// elidedValue is the placeholder printed for an initialiser over the cap: an
-// object literal is {...} and an array literal [...]; behind `as const` or
-// `satisfies T` the operator and type are kept when they fit on one line
-// (`{...} as const`). Any other expression is "...".
-func elidedValue(value *sitter.Node, source []byte) string {
-	switch value.Kind() {
-	case "object":
-		return "{...}"
-	case "array":
-		return "[...]"
-	case "as_expression", "satisfies_expression":
-		inner := value.Child(0)
-		if inner == nil {
-			break
-		}
-		tail := strings.TrimSpace(string(source[inner.EndByte():value.EndByte()]))
-		if strings.Contains(tail, "\n") || len(tail) > maxConstValueLen {
-			return elidedValue(inner, source)
-		}
-		return elidedValue(inner, source) + " " + tail
-	}
-	return "..."
 }
 
 // parseArrowFunction parses arrow function expressions

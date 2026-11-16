@@ -121,6 +121,18 @@ export namespace ConfLate {
     import ConfLateAlias = confNs.ConfLateInner;
     export const confLate: ConfLateAlias = 1;
 }
+export const confPolicies = {
+    confCanEdit: (confU: string) => true,
+};
+export const confHandlers = [
+    confHttp.get("/conf", confHandler),
+];
+export const confRoles = {
+    confAdmin: "admin",
+} as const;
+export const confStore = confConfigure({
+    confReducer: confRoot,
+});
 export as namespace ConfLib;
 export = {
     confExportEqA: 'aaaaaaaaaaaaaaaaaaaa',

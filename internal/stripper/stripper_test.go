@@ -689,6 +689,18 @@ func TestFieldImplementationFollowsImplementation(t *testing.T) {
 	assert.Equal(t, field().Implementation, got.Implementation)
 }
 
+// The whole value of `export default` or `export =` is implementation too;
+// the stripper does not change the node it was given.
+func TestExportImplementationFollowsImplementation(t *testing.T) {
+	exp := &ir.DistilledExport{IsDefault: true, Value: "{...}", Implementation: "{\n  a: 1,\n}"}
+	got := New(Options{RemoveImplementations: true}).Visit(exp).(*ir.DistilledExport)
+	assert.Equal(t, "", got.Implementation)
+	assert.Equal(t, "{...}", got.Value)
+	assert.Equal(t, "{\n  a: 1,\n}", exp.Implementation)
+	got = New(Options{}).Visit(exp).(*ir.DistilledExport)
+	assert.Equal(t, exp.Implementation, got.Implementation)
+}
+
 func TestDocCommentBeforeTypeAliasIsKept(t *testing.T) {
 	file := &ir.DistilledFile{Children: []ir.DistilledNode{doc("A"), &ir.DistilledTypeAlias{Name: "A", Visibility: ir.VisibilityPublic}}}
 	got := New(Options{RemoveComments: true}).Visit(file).(*ir.DistilledFile)
