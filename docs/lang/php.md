@@ -17,7 +17,7 @@ PHP support in AI Distiller is designed to extract the essential structure of PH
 | **Traits** | ⚠️ Partial | Printed with the `trait` keyword; a class's `use A, B;` prints as one `use` line per trait; an `{ ... as ... }` conflict-resolution block is not printed |
 | **Enums** | ✅ Full | Pure and backed enums (8.1+) with `implements` and attributes; cases with their values, constants, methods and trait uses print inside the enum |
 | **Functions** | ✅ Full | Global functions with type hints |
-| **Methods** | ✅ Full | Including magic methods, final, abstract |
+| **Methods** | ✅ Full | Including final and abstract; magic methods (`__call`, `__callStatic`, `__get`, `__set`, `__invoke`, ...) print like any other method, by their visibility; a constructor without parameters is not printed |
 | **Properties** | ✅ Full | Typed, readonly and promoted properties; `@property` tags stay in the class docblock |
 | **Constants** | ⚠️ Partial | Class and enum constants with their visibility (a `private const` is hidden by default), type (`const int LIMIT = 10;`, PHP 8.3+) and value; interface constants are not printed |
 | **Namespaces** | ✅ Full | `use` statements print as written: aliases (`use Foo\Bar as Baz;`), `use function`, `use const` and groups (`use Foo\{A, B as C};`); `use A, B;` prints one line per name, and `use function A\b, A\c;` one `use function` line per name |
@@ -65,7 +65,7 @@ PHP visibility in AI Distiller follows standard PHP conventions:
 
 ### 1. **Magic Property Support (PSR-19)**
 
-AI Distiller reads PHPDoc `@property*` annotations as virtual properties. The class docblock that declares them is always printed, so the magic properties are visible even when `__get`/`__set` are not:
+AI Distiller reads PHPDoc `@property*` annotations as virtual properties. The class docblock that declares them is always printed, and the magic methods behind them (`__get`, `__set`) print like any other method, by their visibility:
 
 ```php
 <?php
@@ -88,6 +88,8 @@ class User {
  * @property-write array<string, mixed> $metadata
  */
 class User {
+    public __get(string $key): mixed
+    public __set(string $key, mixed $value): void
 }
 </file>
 ```
@@ -300,6 +302,8 @@ abstract class ActiveRecord {
     public static findAll(): self[]
     public save(): bool
     public __construct(array $attributes = [])
+    public __get(string $name): mixed
+    public __set(string $name, mixed $value): void
 }
 class User extends ActiveRecord {
     public getFullName(): string

@@ -391,5 +391,10 @@ var fixtures = []fixture{
 		check{Cap: "const-visibility", NotContains: []string{"CONF_SECRET", "CONF_ENUM_SECRET"},
 			Contains: []string{"    public const int CONF_TYPED = 2;\n"}},
 		check{Cap: "const-visibility-private", Flags: []string{"--private=1"}, Contains: []string{
-			"    private const CONF_SECRET = 1;\n", "    private const CONF_ENUM_SECRET = 'x';\n"}})},
+			"    private const CONF_SECRET = 1;\n", "    private const CONF_ENUM_SECRET = 'x';\n"}},
+		// Magic methods print like any other method, by their visibility.
+		check{Cap: "magic-methods", Contains: []string{
+			"    public __call($confMethod, $confArgs)\n",
+			"    public static __callStatic($confMethod, $confArgs)\n",
+			"    public __get($confKey)\n"}})},
 }

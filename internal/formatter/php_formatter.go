@@ -179,32 +179,10 @@ func (f *PHPFormatter) formatClass(class *ir.DistilledClass, indent int) string 
 	parts = append(parts, formatCommentedNodes(class.Children, "", f.commentWriter(indent+1), func(child ir.DistilledNode) (string, bool) {
 		switch n := child.(type) {
 		case *ir.DistilledFunction:
-			// Skip common magic methods - they're never called directly
-			// https://www.php.net/manual/en/language.oop5.magic.php
-			magicMethods := map[string]bool{
-				"__construct":   false, // Keep this - constructor is important
-				"__destruct":    true,  // Destructor - rarely needed
-				"__get":         true,  // Property getter
-				"__set":         true,  // Property setter
-				"__isset":       true,  // isset() on inaccessible properties
-				"__unset":       true,  // unset() on inaccessible properties
-				"__call":        true,  // Method calls on inaccessible methods
-				"__callStatic":  true,  // Static method calls on inaccessible methods
-				"__sleep":       true,  // serialize() behavior
-				"__wakeup":      true,  // unserialize() behavior
-				"__serialize":   true,  // serialize() behavior (PHP 7.4+)
-				"__unserialize": true,  // unserialize() behavior (PHP 7.4+)
-				"__toString":    false, // Keep this - it defines string representation
-				"__invoke":      false, // Keep this - makes object callable
-				"__set_state":   true,  // var_export() behavior
-				"__clone":       false, // Keep this - defines cloning behavior
-				"__debugInfo":   true,  // var_dump() behavior
-			}
-
-			if skip, found := magicMethods[n.Name]; found && skip {
-				return "", false
-			}
-
+			// Magic methods (__call, __get, __invoke, ...) print like any
+			// other method, by their visibility: __call and __callStatic are
+			// the dynamic API of macroable classes, facades and builders.
+			//
 			// Special case: skip __construct if it has no parameters
 			if n.Name == "__construct" && len(n.Parameters) == 0 {
 				return "", false

@@ -18,6 +18,20 @@ use Iterator;
 class MagicModel {
     /** @var array<string, mixed> */
     private array<string, mixed> $data;
+    /**
+     * Magic getter
+     *
+     * @param string $key Property name
+     * @return mixed
+     */
+    public __get(string $key): mixed
+    /**
+     * Magic setter
+     *
+     * @param string $key Property name
+     * @param mixed $value Property value
+     */
+    public __set(string $key, mixed $value): void
 }
 /** Service demonstrating class-string and template parameters */
 class ContainerService {

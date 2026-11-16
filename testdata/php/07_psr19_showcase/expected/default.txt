@@ -76,6 +76,29 @@ class User {
      * @since 1.2.0
      */
     public setEmail(string $email): void
+    /**
+     * Magic getter for virtual properties
+     *
+     * @param string $name Property name
+     * @return mixed Property value
+     *
+     * @throws RuntimeException When property doesn't exist
+     *
+     * @internal
+     */
+    public __get(string $name): mixed Property value
+    /**
+     * Magic setter for virtual properties
+     *
+     * @param string $name Property name
+     * @param mixed $value Property value
+     * @return void
+     *
+     * @throws RuntimeException When property is read-only
+     *
+     * @internal
+     */
+    public __set(string $name, mixed $value): void
 }
 /**
  * User repository for data persistence

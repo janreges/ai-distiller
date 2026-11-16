@@ -87,6 +87,45 @@ class User {
         $this->checkEmailUniqueness($email);
         $this->data['email'] = $email;
     }
+    /**
+     * Magic getter for virtual properties
+     *
+     * @param string $name Property name
+     * @return mixed Property value
+     *
+     * @throws RuntimeException When property doesn't exist
+     *
+     * @internal
+     */
+    public __get(string $name): mixed Property value {
+        return match($name) {
+            'id' => $this->id,
+            'name' => $this->data['name'],
+            'email' => $this->data['email'],
+            'createdAt' => $this->data['created_at'] ?? null,
+            'lastLogin' => $this->data['last_login'] ?? null,
+            default => throw new RuntimeException("Property {$name} does not exist")
+        };
+    }
+    /**
+     * Magic setter for virtual properties
+     *
+     * @param string $name Property name
+     * @param mixed $value Property value
+     * @return void
+     *
+     * @throws RuntimeException When property is read-only
+     *
+     * @internal
+     */
+    public __set(string $name, mixed $value): void {
+        match($name) {
+            'name' => $this->data['name'] = $value,
+            'email' => $this->setEmail($value),
+            'preferences' => $this->data['preferences'] = $value,
+            default => throw new RuntimeException("Property {$name} is read-only or does not exist")
+        };
+    }
 }
 /**
  * User repository for data persistence

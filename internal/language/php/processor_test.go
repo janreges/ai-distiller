@@ -691,3 +691,54 @@ enum E: string {
 		assert.Contains(t, all, want)
 	}
 }
+
+// Magic methods print like any other method, by their visibility:
+// __call and __callStatic are the dynamic API of macroable classes, facades
+// and builders. Only a constructor without parameters is left out.
+func TestPHP_MagicMethodsPrintByVisibility(t *testing.T) {
+	src := `<?php
+class C {
+    public function __construct() {}
+    public function __destruct() {}
+    public function __get($k) {}
+    public function __set(string $k, mixed $v): void {}
+    public function __isset($k): bool {}
+    public function __unset($k): void {}
+    public function __call($m, $a) {}
+    public static function __callStatic($m, $a) {}
+    public function __toString(): string { return ""; }
+    public function __invoke(int $x): int { return $x; }
+    public function __serialize(): array { return []; }
+    public function __unserialize(array $d): void {}
+    public function __sleep(): array { return []; }
+    public function __wakeup(): void {}
+    public static function __set_state(array $p): object {}
+    public function __debugInfo(): array { return []; }
+    private function __clone() {}
+}
+`
+	out := distillPHP(t, src, nil)
+	assert.Contains(t, out, `class C {
+    public __destruct()
+    public __get($k)
+    public __set(string $k, mixed $v): void
+    public __isset($k): bool
+    public __unset($k): void
+    public __call($m, $a)
+    public static __callStatic($m, $a)
+    public __toString(): string
+    public __invoke(int $x): int
+    public __serialize(): array
+    public __unserialize(array $d): void
+    public __sleep(): array
+    public __wakeup(): void
+    public static __set_state(array $p): object
+    public __debugInfo(): array
+}
+`)
+	assert.NotContains(t, out, "__construct")
+	assert.NotContains(t, out, "__clone")
+
+	all := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludePrivate = true })
+	assert.Contains(t, all, "    private __clone()\n")
+}

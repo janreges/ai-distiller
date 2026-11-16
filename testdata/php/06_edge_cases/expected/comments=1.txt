@@ -16,6 +16,20 @@ use Iterator;
  * @property-write array<string, mixed> $metadata Write-only metadata
  */
 class MagicModel {
+    /**
+     * Magic getter
+     *
+     * @param string $key Property name
+     * @return mixed
+     */
+    public __get(string $key): mixed
+    /**
+     * Magic setter
+     *
+     * @param string $key Property name
+     * @param mixed $value Property value
+     */
+    public __set(string $key, mixed $value): void
 }
 /** Service demonstrating class-string and template parameters */
 class ContainerService {

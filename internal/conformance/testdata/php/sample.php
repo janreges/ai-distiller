@@ -50,6 +50,18 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
     public function confNever(): never {
         exit;
     }
+
+    public function __call($confMethod, $confArgs) {
+        return null;
+    }
+
+    public static function __callStatic($confMethod, $confArgs) {
+        return null;
+    }
+
+    public function __get($confKey) {
+        return null;
+    }
 }
 
 function conf_dnf((ConfA&ConfB)|null $confDnf): (ConfA&ConfB)|null {
