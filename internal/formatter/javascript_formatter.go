@@ -90,13 +90,14 @@ func (f *JavaScriptFormatter) formatClass(w io.Writer, class *ir.DistilledClass,
 		fmt.Fprintf(w, " extends %s", strings.Join(extends, ", "))
 	}
 
-	fmt.Fprintln(w, ":")
+	fmt.Fprintln(w, " {")
 
 	// Format class members
 	for _, child := range class.Children {
 		f.FormatNode(w, child, indent+1)
 	}
 
+	fmt.Fprintf(w, "%s}\n", indentStr)
 	return nil
 }
 

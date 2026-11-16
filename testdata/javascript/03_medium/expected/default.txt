@@ -7,7 +7,7 @@ const EventEmitter = require('events')
 /** Base notification interface (mixin pattern) */
 const NotificationMixin = {...}
 /** Abstract base notification service */
-class BaseNotificationService extends EventEmitter:
+class BaseNotificationService extends EventEmitter {
     /** @param {string} serviceName - Name of the service */
     constructor(serviceName: string)
     /**
@@ -37,8 +37,9 @@ class BaseNotificationService extends EventEmitter:
     deactivate()
     /** Reactivates the service */
     activate()
+}
 /** Email notification service implementation */
-class EmailNotificationService extends BaseNotificationService:
+class EmailNotificationService extends BaseNotificationService {
     /** @param {Object} config - Email configuration */
     constructor(config: Object = {})
     /**
@@ -52,8 +53,9 @@ class EmailNotificationService extends BaseNotificationService:
      * @returns {number} Active connections
      */
     getActiveConnections() -> number
+}
 /** SMS notification service implementation */
-class SMSNotificationService extends BaseNotificationService:
+class SMSNotificationService extends BaseNotificationService {
     /** @param {string} provider - SMS provider name */
     constructor(provider: string = 'default')
     /**
@@ -62,4 +64,5 @@ class SMSNotificationService extends BaseNotificationService:
      * @returns {Promise<boolean>} Success status
      */
     async send(payload: Object) -> Promise<boolean>
+}
 </file>

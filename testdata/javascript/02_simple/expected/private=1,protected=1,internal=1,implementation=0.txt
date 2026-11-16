@@ -4,7 +4,7 @@
  * Demonstrates: ES6 classes, private fields, getters/setters, static methods
  */
 /** User model class with validation and formatting */
-class UserModel:
+class UserModel {
     #id
     #email
     #createdAt
@@ -70,4 +70,5 @@ class UserModel:
      * @returns {boolean} True if valid
      */
     static isValidUserData(data: Object) -> boolean
+}
 </file>

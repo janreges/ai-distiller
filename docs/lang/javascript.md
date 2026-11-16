@@ -120,7 +120,7 @@ components and callbacks" below).
 - ✅ **Async/generator detection** with proper prefixes for functions and class methods
 - ✅ **Constant values** as written when short and on one line, else a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
 - ✅ **ES6 classes** with constructors, methods, getters/setters
-- ✅ **Exported declarations** are printed with their `export` or `export default` keyword, as in TypeScript (`export const createClient = (apiKey)`, `export default class:` for an anonymous class); `module.exports = ...` is shown only with `--comments=1`
+- ✅ **Exported declarations** are printed with their `export` or `export default` keyword, as in TypeScript (`export const createClient = (apiKey)`, `export default class {` for an anonymous class); a class prints with braces, as in TypeScript (`class App extends React.Component {` ... `}`); `module.exports = ...` is shown only with `--comments=1`
 - ✅ **React import kept for JSX** - the unused-import filter keeps the import that binds `React` (`import React from 'react'`, `import * as React from 'react'`) in a file with JSX and in any `.jsx` file: the classic JSX transform compiles `<div />` to `React.createElement('div')`, although the distilled text never names `React`
 - ✅ **Unused-import filter** keeps an import whose name the printed text uses anywhere in the file, also below a later `require(...)` in a printed body; names with `$` (`import $ from 'jquery'`, `obs$`) match as whole names
 - ✅ **Re-exports and export lists** print as written: `export * from './a'`, `export { x, y as z } from './c'`, `export { q }`, `export default Inner`; an `export default` value without a function that is over 80 characters or spans lines prints a placeholder of its kind (`export default {...}`, `export default defineConfig(...)`), and the whole value with `--implementation=1`
@@ -196,10 +196,11 @@ module.exports = { greet, User };
  */
 function greet(message: string) -> string
 
-class User:
+class User {
     constructor(name, email)
     getName()
     async sendEmail(subject, body)
+}
 </file>
 ```
     
@@ -216,7 +217,7 @@ function greet(message: string) -> string {
     return `Hello, ${message}!`;
 }
 
-class User:
+class User {
     constructor(name, email) {
         this.name = name;
         this.email = email;
@@ -229,6 +230,7 @@ class User:
         console.log(`Sending email to ${this.email}`);
         // Implementation here
     }
+}
 </file>
 ```
     
@@ -369,10 +371,11 @@ export default ApiClient;
 const API_BASE = 'https://api.example.com'
 function buildUrl(endpoint)
 /** API client with authentication */
-class ApiClient:
+class ApiClient {
     constructor(apiKey)
     async get(endpoint)
     async post(endpoint, data)
+}
 export const createClient = (apiKey)
 export const quickGet = async (endpoint)
 export default ApiClient
@@ -456,9 +459,10 @@ async function processItems(items, callback) {
 const baseApi = {...}
 const dataService = {...}
 
-class SecureStore:
+class SecureStore {
     constructor(key)
     async store(key, value)
+}
 /**
  * @param {string[]} items - Array of items
  * @param {Function} callback - Processing callback

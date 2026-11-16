@@ -36,7 +36,7 @@ const observableProxyHandler: ProxyHandler<object> = {...}
  * @description A factory for creating observable configuration objects.
  * Encapsulates the logic of creating proxies and managing subscriptions.
  */
-class ObservableFactory:
+class ObservableFactory {
     /**
      * Creates a new observable object backed by a Proxy.
      * @param {object} initialData - The initial plain JavaScript object.
@@ -62,11 +62,12 @@ class ObservableFactory:
      * @returns {Generator<string, void, void>} An iterator for the mutation history.
      */
     static *getMutationHistory() -> Generator<string, void, void>
+}
 /**
  * Advanced configuration manager with deep observation capabilities
  * @class ConfigManager
  */
-class ConfigManager:
+class ConfigManager {
     /** @param {object} config - Initial configuration */
     constructor(config: object = {})
     /**
@@ -86,6 +87,7 @@ class ConfigManager:
      * @returns {Array} Change history
      */
     getChangeHistory() -> Array
+}
 const appConfig = ObservableFactory.create(...)
 const loggerCallback = (change)
 </file>

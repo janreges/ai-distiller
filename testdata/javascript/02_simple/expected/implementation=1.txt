@@ -4,7 +4,7 @@
  * Demonstrates: ES6 classes, private fields, getters/setters, static methods
  */
 /** User model class with validation and formatting */
-class UserModel:
+class UserModel {
     /**
      * Creates a new user
      * @param {number} id - User ID
@@ -93,4 +93,5 @@ class UserModel:
                typeof data.name === 'string' &&
                data.email.includes('@');
     }
+}
 </file>

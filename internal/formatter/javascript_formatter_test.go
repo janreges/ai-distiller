@@ -86,7 +86,7 @@ func TestJavaScriptFormatter_Comments(t *testing.T) {
 	} {
 		require.NoError(t, f.FormatNode(&b, n, 0))
 	}
-	assert.Equal(t, "/** K doc */\nclass K:\n    // inner\n    /**\n     * First.\n     * Second.\n     */\n    m()\n    /* static initialization block */\n// module.exports = K\n", b.String())
+	assert.Equal(t, "/** K doc */\nclass K {\n    // inner\n    /**\n     * First.\n     * Second.\n     */\n    m()\n    /* static initialization block */\n}\n// module.exports = K\n", b.String())
 }
 
 // An exported declaration prints `export` or `export default`, like
@@ -94,8 +94,8 @@ func TestJavaScriptFormatter_Comments(t *testing.T) {
 func TestJavaScriptFormatter_Export(t *testing.T) {
 	export := []ir.Modifier{ir.ModifierExport}
 	exportDefault := []ir.Modifier{ir.ModifierExport, ir.ModifierDefault}
-	assert.Equal(t, "\nexport class K:\n", jsFormat(t, &ir.DistilledClass{Name: "K", Modifiers: export}, 0))
-	assert.Equal(t, "\nexport default class:\n", jsFormat(t, &ir.DistilledClass{Modifiers: exportDefault}, 0))
+	assert.Equal(t, "\nexport class K {\n}\n", jsFormat(t, &ir.DistilledClass{Name: "K", Modifiers: export}, 0))
+	assert.Equal(t, "\nexport default class {\n}\n", jsFormat(t, &ir.DistilledClass{Modifiers: exportDefault}, 0))
 	assert.Equal(t, "export default function main()\n", jsFormat(t, &ir.DistilledFunction{Name: "main", Modifiers: exportDefault}, 0))
 	assert.Equal(t, "export async function* gen(n)\n",
 		jsFormat(t, &ir.DistilledFunction{Name: "*gen", Modifiers: []ir.Modifier{ir.ModifierAsync, ir.ModifierExport}, Parameters: []ir.Parameter{{Name: "n"}}}, 0))

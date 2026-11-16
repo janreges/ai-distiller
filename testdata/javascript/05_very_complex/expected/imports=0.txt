@@ -20,7 +20,7 @@ const TaskPrototype: object = {...}
  * @class CooperativeScheduler
  * @description Manages and runs tasks (as generators) in a cooperative, non-blocking manner.
  */
-class CooperativeScheduler:
+class CooperativeScheduler {
     constructor()
     /**
      * Registers a new task with the scheduler.
@@ -48,11 +48,12 @@ class CooperativeScheduler:
      * @returns {object} Task inspection data
      */
     inspectTask(taskId: number) -> object
+}
 /**
  * Advanced memory pool for object reuse
  * @class MemoryPool
  */
-class MemoryPool:
+class MemoryPool {
     /**
      * @param {Function} factory - Factory function for creating objects
      * @param {number} maxSize - Maximum pool size
@@ -73,6 +74,7 @@ class MemoryPool:
      * @returns {object} Pool stats
      */
     getStats() -> object
+}
 const delay = (ms)
 function* counterTask()
 function* dataFetcherTask(task)

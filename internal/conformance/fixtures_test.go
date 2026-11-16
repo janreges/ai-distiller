@@ -173,7 +173,7 @@ var fixtures = []fixture{
 			"export const confWrapped = confWrap((confP) => {",
 			`return "CONF_WRAPPED_BODY";`}},
 		check{Cap: "export-keyword", Contains: []string{
-			"export class ConfWidget:",
+			"export class ConfWidget {\n    confPublic()\n    confOther()\n}\n",
 			"export function confWithHook(hook = confUseHook)",
 			"export async function* confGen(n)",
 			"export const confExported = 3"}},
