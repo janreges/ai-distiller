@@ -225,6 +225,9 @@ func (f *JSONLFormatter) nodeToJSON(filePath string, node ir.DistilledNode, path
 		if n.DeclGroup != nil {
 			obj["decl_group"] = n.DeclGroup.StartLine
 		}
+		if n.Spec != nil {
+			obj["spec"] = n.Spec
+		}
 		if n.Implementation != "" && f.options.Compact {
 			obj["has_implementation"] = true
 		} else if n.Implementation != "" {

@@ -590,6 +590,50 @@ func TestJSONLFormatter_StructTag(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{"Name": "`json:\"name,omitempty\"`", "Age": nil, "Base": "`json:\"base\"`"}, tags)
 }
 
+// goSpecFile has the names left of `var A, b = pair()` (b hidden, so _ in
+// the spec, as the Go processor leaves it), of `const X, Y = 1, 2` and of
+// `var F, G int`.
+func goSpecFile() *ir.DistilledFile {
+	call := &ir.DeclSpec{Names: []string{"A", "_"}, Values: []string{"pair()"}}
+	values := &ir.DeclSpec{Names: []string{"X", "Y"}, Values: []string{"1", "2"}}
+	typed := &ir.DeclSpec{Names: []string{"F", "G"}}
+	final := []ir.Modifier{ir.ModifierFinal}
+	return &ir.DistilledFile{
+		Path:     "specs.go",
+		Language: "go",
+		Children: []ir.DistilledNode{
+			&ir.DistilledField{Name: "A", Visibility: ir.VisibilityPublic, Spec: call},
+			&ir.DistilledField{Name: "X", Visibility: ir.VisibilityPublic, Modifiers: final, DefaultValue: "1", Spec: values},
+			&ir.DistilledField{Name: "Y", Visibility: ir.VisibilityPublic, Modifiers: final, DefaultValue: "2", Spec: values},
+			&ir.DistilledField{Name: "F", Visibility: ir.VisibilityPublic, Type: &ir.TypeRef{Name: "int"}, Spec: typed},
+			&ir.DistilledField{Name: "G", Visibility: ir.VisibilityPublic, Type: &ir.TypeRef{Name: "int"}, Spec: typed},
+		},
+	}
+}
+
+// goSpecWant is the spec each name of goSpecFile carries in JSON.
+var goSpecWant = map[string]interface{}{
+	"A": map[string]interface{}{"names": []interface{}{"A", "_"}, "values": []interface{}{"pair()"}},
+	"X": map[string]interface{}{"names": []interface{}{"X", "Y"}, "values": []interface{}{"1", "2"}},
+	"Y": map[string]interface{}{"names": []interface{}{"X", "Y"}, "values": []interface{}{"1", "2"}},
+	"F": map[string]interface{}{"names": []interface{}{"F", "G"}},
+	"G": map[string]interface{}{"names": []interface{}{"F", "G"}},
+}
+
+func TestJSONLFormatter_Spec(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewJSONLFormatter(Options{}).Format(&buf, goSpecFile()))
+
+	specs := map[string]interface{}{}
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n")[1:] {
+		var obj map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(line), &obj))
+		specs[obj["name"].(string)] = obj["spec"]
+	}
+	// Every name carries the whole spec: all its names and its values
+	assert.Equal(t, goSpecWant, specs)
+}
+
 // goDeclGroupFile has a const group of two (from line 3) and a lone const.
 func goDeclGroupFile() *ir.DistilledFile {
 	group := &ir.Location{StartLine: 3, StartColumn: 1, EndLine: 6, EndColumn: 2}

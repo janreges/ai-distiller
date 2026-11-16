@@ -120,6 +120,15 @@ const (
 	// CONF_GROUP_END
 )
 
+var ConfHead, confTail = confSplit()
+
+const ConfX, ConfY = 1, 2
+
+// CONF_SPEC_HIDDEN_FIRST_DOC
+const confLo, ConfHi = 1, 9
+
+var ConfWide, confTall int // CONF_SPEC_HIDDEN_LAST_NOTE
+
 type ConfKind int // CONF_TYPE_TRAILING
 
 func ConfQuick() int { return 1 } // CONF_FUNC_TRAILING
@@ -141,3 +150,5 @@ var ConfTable = map[string]int{
 var confHiddenTable = []int{
 	1, // CONF_HIDDEN_VALUE_NOTE
 }
+
+func confSplit() (int, int) { return 1, 2 }

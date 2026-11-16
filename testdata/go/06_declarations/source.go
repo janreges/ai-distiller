@@ -30,6 +30,17 @@ var (
 
 const defaultRole = RoleReader
 
+// The bounds of a name's length.
+var MinName, maxName = nameBounds() // in runes
+
+// The cut-offs of a short and of a long name.
+const shortName, LongName = 3, 32
+
+var (
+	// Users, sessions and errors counted since start.
+	UserCount, sessionCount, ErrorCount int64 // never reset
+)
+
 // Base holds the fields every record has.
 type Base struct {
 	ID int64 `db:"id"`
@@ -60,3 +71,5 @@ func (u *User) valid() bool { return u.Name != "" }
 func open(u *User) *session {
 	return &session{user: u}
 }
+
+func nameBounds() (int, int) { return 1, 64 }

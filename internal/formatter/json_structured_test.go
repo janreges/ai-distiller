@@ -582,6 +582,23 @@ func TestJSONStructuredFormatter_StructTag(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{"Name": "`json:\"name,omitempty\"`", "Age": nil, "Base": "`json:\"base\"`"}, tags)
 }
 
+func TestJSONStructuredFormatter_Spec(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewJSONStructuredFormatter(Options{}).Format(&buf, goSpecFile()))
+
+	var out struct {
+		Structure struct {
+			Variables []map[string]interface{} `json:"variables"`
+		} `json:"structure"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
+	specs := map[string]interface{}{}
+	for _, v := range out.Structure.Variables {
+		specs[v["name"].(string)] = v["spec"]
+	}
+	assert.Equal(t, goSpecWant, specs)
+}
+
 func TestJSONStructuredFormatter_DeclGroup(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, NewJSONStructuredFormatter(Options{}).Format(&buf, goDeclGroupFile()))

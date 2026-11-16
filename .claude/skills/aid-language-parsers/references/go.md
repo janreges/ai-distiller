@@ -66,9 +66,22 @@
 - A const or var is a top-level `DistilledField`, one per name (`const` has
   the modifier `final`). In a parenthesized declaration (`const ( ... )`,
   `var ( ... )`) every field of it carries the declaration's span, from the
-  keyword to `)`, in `DeclGroup`; the text prints them in one block. A struct
-  field's tag is in `Tag`, as written.
-- After stripping, the Go processor mends two things the stripper loses with
+  keyword to `)`, in `DeclGroup`; the text prints them in one block. The
+  names of a spec with several (`var a, b = f()`) share one `Spec` with all
+  its names and values (a call that assigns them all is only there, no name
+  has a `DefaultValue`; with one value per name each has its own too); the
+  text prints the spec on one line. A struct field's tag is in `Tag`, as
+  written.
+- After stripping, the Go processor gives the names left of such a spec a
+  copy of their `Spec` in which each removed name is `_`, as go doc prints
+  it, so that no format shows a hidden name
+  (`internal/language/golang/processor.go#hideSpecNames`), and puts back
+  the spec's comments that the stripper dropped with a removed name (the
+  doc before the first name, the comment at the end of the line before the
+  last), in place, the comments after the last name left right before it,
+  unless `--comments=0` or `--docstrings=0`
+  (`internal/language/golang/processor.go#keepSpecComments`). It also
+  mends two things the stripper loses with
   a hidden spec of a group: a const that repeats a removed spec's expression
   (no type, no value) takes that spec's type, as go doc does
   (`internal/language/golang/processor.go#keepConstTypes`: `_ Kind = iota`

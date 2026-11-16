@@ -77,7 +77,7 @@ Fields per kind (`internal/formatter/jsonl.go#JSONLFormatter.nodeToJSON`):
 | `class` | `visibility`, `modifiers`, `extends`, `implements` |
 | `interface` | `visibility`, `modifiers`, `extends` |
 | `function` | `visibility`, `modifiers`, `parameters` (always, `[]` when empty; each `name`, `type`, `default`, `optional`, `variadic`, `reference`), `returns`, `implementation` |
-| `field` | `visibility`, `modifiers`, `field_type`, `default`, `tag` (a Go struct field's tag as written), `decl_group` (a Go const or var of a `const ( ... )` or `var ( ... )` block: the line of its keyword, the same for the whole block), `implementation` (a JavaScript or TypeScript variable's whole initializer, with `--implementation=1`) |
+| `field` | `visibility`, `modifiers`, `field_type`, `default`, `tag` (a Go struct field's tag as written), `decl_group` (a Go const or var of a `const ( ... )` or `var ( ... )` block: the line of its keyword, the same for the whole block), `spec` (a Go const or var of a spec with several names: `names`, a hidden one as `_`, and `values` as written, one per name or the one call that assigns them all), `implementation` (a JavaScript or TypeScript variable's whole initializer, with `--implementation=1`) |
 | `type_alias` | `visibility`, `modifiers`, `alias_type` |
 | `comment` | `format`, `text` |
 | `package`, `enum`, `struct`, `raw_content` | nothing beyond the four common keys, except `modifiers` on a TypeScript namespace (`export`, `declare`); an enum has no `visibility` |
@@ -169,7 +169,7 @@ Shape:
   `interfaces` (`name`, `visibility`, `modifiers`, `extends`, `members`), `functions`
   (`name`, `visibility`, `modifiers`, `parameters` when there are any,
   `returns`, `implementation`), `variables` (top-level fields: `name`,
-  `visibility`, `modifiers`, `type`, `default`, `decl_group` as in jsonl, `implementation`) and `types` (type aliases:
+  `visibility`, `modifiers`, `type`, `default`, `decl_group` and `spec` as in jsonl, `implementation`) and `types` (type aliases:
   `name`, `visibility`, `modifiers`, `type`). Empty groups are left out.
 - `members` of a class or interface holds only `fields` (the keys of
   `variables`, and `tag` for a Go struct field's tag as written) and `methods`
@@ -209,7 +209,7 @@ Shape:
   `<class name visibility modifiers>`, `<interface name visibility modifiers>`,
   `<struct>`, `<enum>`, `<function name visibility modifiers returns>` with
   `<parameters>` (`<parameter name type default optional variadic reference>`) and
-  `<implementation>`, `<field name visibility modifiers type default tag decl_group>` (with
+  `<implementation>`, `<field name visibility modifiers type default tag decl_group spec_names spec_values>` (the spec's names and values each as a list as written, `a, _` and `f()`) (with
   an `<implementation>` child when the field has one),
   `<type_alias name visibility modifiers type>`, `<comment format>`; any other kind is
   `<node kind="..."/>`. Modifiers are one space-separated attribute; an

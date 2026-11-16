@@ -27,6 +27,17 @@ var (
 
 const defaultRole = RoleReader
 
+// The bounds of a name's length.
+var MinName, maxName = nameBounds()
+
+// The cut-offs of a short and of a long name.
+const shortName, LongName = 3, 32
+
+var (
+	// Users, sessions and errors counted since start.
+	UserCount, sessionCount, ErrorCount int64
+)
+
 // Base holds the fields every record has.
 type Base struct {
 	ID int64 `db:"id"`
@@ -53,4 +64,6 @@ func (u *User) valid() bool
 
 // open starts a session for u.
 func open(u *User) *session
+
+func nameBounds() (int, int)
 </file>

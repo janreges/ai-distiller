@@ -115,6 +115,39 @@ func TestASTParser_DeclGroup(t *testing.T) {
 	assert.Equal(t, *groups["X"], *groups["y"])
 }
 
+func TestASTParser_MultiNameSpecs(t *testing.T) {
+	src := "package p\n\n" +
+		"func pair() (int, int) { return 1, 2 }\n\n" +
+		"var A, b = pair()\n\n" +
+		"const X, Y = 1, 2\n\n" +
+		"var (\n\tG, H int\n\tLone = 3\n)\n"
+	file, err := NewASTParser().ProcessSource(context.Background(), []byte(src), "p.go")
+	require.NoError(t, err)
+	fields := map[string]*ir.DistilledField{}
+	for _, node := range file.Children {
+		if f, ok := node.(*ir.DistilledField); ok {
+			fields[f.Name] = f
+		}
+	}
+	require.Len(t, fields, 7)
+	// Every name of a spec with several shares its Spec, with all names
+	// and values; the call that assigns them all is only there
+	require.NotNil(t, fields["A"].Spec)
+	assert.Same(t, fields["A"].Spec, fields["b"].Spec)
+	assert.Equal(t, ir.DeclSpec{Names: []string{"A", "b"}, Values: []string{"pair()"}}, *fields["A"].Spec)
+	assert.Empty(t, fields["A"].DefaultValue)
+	assert.Empty(t, fields["b"].DefaultValue)
+	// One value per name: each name has its own too
+	assert.Equal(t, ir.DeclSpec{Names: []string{"X", "Y"}, Values: []string{"1", "2"}}, *fields["X"].Spec)
+	assert.Equal(t, "1", fields["X"].DefaultValue)
+	assert.Equal(t, "2", fields["Y"].DefaultValue)
+	assert.Equal(t, ir.DeclSpec{Names: []string{"G", "H"}}, *fields["G"].Spec)
+	assert.Same(t, fields["G"].Spec, fields["H"].Spec)
+	assert.Equal(t, "int", fields["H"].Type.Name)
+	assert.Nil(t, fields["Lone"].Spec)
+	assert.Equal(t, "3", fields["Lone"].DefaultValue)
+}
+
 func TestASTParser_InterfaceEmbeddedElements(t *testing.T) {
 	src := "package p\n\n" +
 		"type Two interface {\n\tio.Reader\n\tio.Closer\n\tExtra() int\n}\n\n" +

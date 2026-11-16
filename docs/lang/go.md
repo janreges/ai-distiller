@@ -27,7 +27,7 @@ The Go distiller focuses on extracting the essential structure that helps AI und
 5. **Function Bodies**: With `--implementation=1`, bodies are printed verbatim from the source, comments inside them included
 6. **Tab Indentation**: The output indents with tabs, as gofmt does: bodies keep their source tabs, and struct fields, interface methods and imports are indented one tab per level
 7. **Struct Tags**: A struct field prints with its tag as written (``Name string `json:"name,omitempty"` ``); jsonl, json-structured and xml carry it as `tag`
-8. **Grouped Declarations**: A `const ( ... )` or `var ( ... )` block prints as a block, one const or var per line, with its comments in place and its doc above it; a const that repeats the expression before it (`B` after `A = iota`) prints inside the block, never as a `const B` of its own. When a hidden spec is the one a const repeats (`_ Kind = iota`), the const shows that spec's type, as go doc does (`KindA Kind`). jsonl, json-structured and xml mark each const or var of a block with `decl_group`, the line of the block's keyword
+8. **Grouped Declarations**: A `const ( ... )` or `var ( ... )` block prints as a block, one spec per line (several names of one spec on one line, as written: see Known Issue 1), with its comments in place and its doc above it; a const that repeats the expression before it (`B` after `A = iota`) prints inside the block, never as a `const B` of its own. When a hidden spec is the one a const repeats (`_ Kind = iota`), the const shows that spec's type, as go doc does (`KindA Kind`). jsonl, json-structured and xml mark each const or var of a block with `decl_group`, the line of the block's keyword
 
 ## Text Format Output
 
@@ -95,11 +95,14 @@ func (l *Logger) Log(message string) {
 **Status**: Expanded  
 **Impact**: Low - Cosmetic difference
 
-Grouped parameters and fields are expanded (the parameters inside a function type keep their grouping: `f func(x, y int)`):
+Grouped parameters and struct fields are expanded, one name each (the parameters inside a function type keep their grouping: `f func(x, y int)`). A const or var that declares several names is not: it prints on one line, as written, in a `const (` or `var (` block or on its own:
 ```go
 // Original
 func Move(x, y int)
 type Point struct { X, Y int }
+var lo, Hi = bounds()
+const Min, max = 1, 9
+var Width, height int
 
 // Distilled
 func Move(x int, y int)
@@ -108,7 +111,14 @@ type Point struct {
 	X int
 	Y int
 }
+
+var _, Hi = bounds()
+
+const Min, _ = 1, 9
+
+var Width int
 ```
+A hidden name of such a const or var (`lo`, `max` and `height` above, unexported) prints as `_`, as go doc prints it, so that each name left keeps its place among the values (`var _, Hi = bounds()`: Hi is the second result) and among those a const repeats in its block; the values stay. Only from a var with a type and no values is it left out (`var Width int`). The spec keeps its doc and its comments while any of its names is shown. The structured formats give each name the whole spec as `spec`: `names`, a hidden one as `_`, and `values` as written; xml writes them as the attributes `spec_names` and `spec_values`.
 
 ### 2. Single Import Formatting
 **Status**: Always uses parentheses  

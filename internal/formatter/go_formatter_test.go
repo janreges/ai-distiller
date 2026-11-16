@@ -106,6 +106,52 @@ func TestGoFormatter_DeclGroups(t *testing.T) {
 	assert.Equal(t, "\n// Group doc.\nconst (\n\t// Section.\n\tK = 1\n)\n", b.String())
 }
 
+func TestGoFormatter_MultiNameSpecs(t *testing.T) {
+	at := func(line, col, endCol int) ir.BaseNode {
+		return ir.BaseNode{Location: ir.Location{StartLine: line, StartColumn: col, EndLine: line, EndColumn: endCol}}
+	}
+	final := []ir.Modifier{ir.ModifierFinal}
+	format := func(nodes ...ir.DistilledNode) string {
+		var b strings.Builder
+		require.NoError(t, NewGoFormatter().(SiblingFormatter).FormatNodes(&b, nodes, 0))
+		return b.String()
+	}
+
+	// All names left: the spec as written, on one line, the comment at
+	// the end of its line there
+	call := &ir.DeclSpec{Names: []string{"A", "b"}, Values: []string{"pair()"}}
+	assert.Equal(t, "\nvar A, b = pair()\n", format(
+		&ir.DistilledField{BaseNode: at(3, 5, 18), Name: "A", Spec: call},
+		&ir.DistilledField{BaseNode: at(3, 8, 18), Name: "b", Spec: call}))
+	values := &ir.DeclSpec{Names: []string{"X", "y"}, Values: []string{"1", "2"}}
+	assert.Equal(t, "\nconst X, y = 1, 2 // note\n", format(
+		&ir.DistilledField{BaseNode: at(3, 7, 18), Name: "X", Modifiers: final, DefaultValue: "1", Spec: values},
+		&ir.DistilledComment{BaseNode: at(3, 20, 27), Text: "note", Format: ir.CommentLine},
+		&ir.DistilledField{BaseNode: at(3, 10, 18), Name: "y", Modifiers: final, DefaultValue: "2", Spec: values}))
+
+	// A hidden name prints as _, as go doc prints it, so that the name
+	// left keeps its place among the values
+	assert.Equal(t, "\nvar _, b = pair()\n", format(
+		&ir.DistilledField{BaseNode: at(3, 8, 18), Name: "b", Spec: call}))
+	assert.Equal(t, "\nconst X, _ = 1, 2\n", format(
+		&ir.DistilledField{BaseNode: at(3, 7, 18), Name: "X", Modifiers: final, DefaultValue: "1", Spec: values}))
+	// ... but a var with a type and no values has no places to keep
+	intType := &ir.TypeRef{Name: "int"}
+	typedVar := &ir.DeclSpec{Names: []string{"w", "H", "d"}}
+	assert.Equal(t, "\nvar H int\n", format(
+		&ir.DistilledField{BaseNode: at(3, 8, 16), Name: "H", Type: intType, Spec: typedVar}))
+
+	// In a group: a typed spec, and a const that repeats the expressions
+	// before it, whose hidden name keeps its place too
+	group := &ir.Location{StartLine: 2, StartColumn: 1, EndLine: 6, EndColumn: 2}
+	typed := &ir.DeclSpec{Names: []string{"G", "H"}, Values: []string{"1", "2"}}
+	repeated := &ir.DeclSpec{Names: []string{"M", "n"}}
+	assert.Equal(t, "\nconst (\n\tG, H int = 1, 2\n\tM, _\n)\n", format(
+		&ir.DistilledField{BaseNode: at(3, 2, 17), Name: "G", Type: intType, Modifiers: final, DefaultValue: "1", Spec: typed, DeclGroup: group},
+		&ir.DistilledField{BaseNode: at(3, 5, 17), Name: "H", Type: intType, Modifiers: final, DefaultValue: "2", Spec: typed, DeclGroup: group},
+		&ir.DistilledField{BaseNode: at(4, 2, 6), Name: "M", Modifiers: final, Spec: repeated, DeclGroup: group}))
+}
+
 func TestGoFormatter_StructTags(t *testing.T) {
 	var b strings.Builder
 	file := goTaggedStructFile()

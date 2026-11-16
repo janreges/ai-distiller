@@ -48,3 +48,52 @@ func TestGoDeclGroupInStructuredFormats(t *testing.T) {
 		assert.Equal(t, 5, strings.Count(out, attr), format)
 	}
 }
+
+// The structured formats give each name of a spec with several names the
+// whole spec: its names, a hidden one as _, and its values.
+func TestGoSpecInStructuredFormats(t *testing.T) {
+	run := func(format string, flags ...string) string {
+		args := append([]string{"go/sample.go", "--stdout", "--summary-type=off", "--format", format}, flags...)
+		out, stderr, code := aidRun(t, conformanceData(t), nil, args...)
+		require.Equal(t, 0, code, stderr)
+		return out
+	}
+	assert.Contains(t, run("jsonl"), `"name":"ConfHead","path":[],"spec":{"names":["ConfHead","_"],"values":["confSplit()"]}`)
+	assert.Contains(t, run("xml"),
+		`<field name="ConfHead" visibility="public" spec_names="ConfHead, _" spec_values="confSplit()"/>`)
+	assert.Contains(t, run("xml", "--internal=1"),
+		`<field name="ConfHead" visibility="public" spec_names="ConfHead, confTail" spec_values="confSplit()"/>`)
+
+	specs := func(flags ...string) map[string]string {
+		var doc struct {
+			Structure struct {
+				Variables []struct {
+					Name string `json:"name"`
+					Spec *struct {
+						Names  []string `json:"names"`
+						Values []string `json:"values"`
+					} `json:"spec"`
+				} `json:"variables"`
+			} `json:"structure"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(run("json-structured", flags...)), &doc))
+		got := map[string]string{}
+		for _, v := range doc.Structure.Variables {
+			if v.Spec != nil {
+				got[v.Name] = strings.Join(v.Spec.Names, ", ") + " = " + strings.Join(v.Spec.Values, ", ")
+			}
+		}
+		return got
+	}
+	assert.Equal(t, map[string]string{
+		"ConfHead": "ConfHead, _ = confSplit()",
+		"ConfX":    "ConfX, ConfY = 1, 2",
+		"ConfY":    "ConfX, ConfY = 1, 2",
+		"ConfHi":   "_, ConfHi = 1, 9",
+		"ConfWide": "ConfWide, _ = ",
+	}, specs())
+	shown := specs("--internal=1")
+	assert.Equal(t, "ConfHead, confTail = confSplit()", shown["confTail"])
+	assert.Equal(t, "confLo, ConfHi = 1, 9", shown["confLo"])
+	assert.Equal(t, "ConfWide, confTall = ", shown["confTall"])
+}

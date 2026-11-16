@@ -325,6 +325,10 @@ type DistilledField struct {
 	// is declared in (const ( ... ) or var ( ... ), from the keyword to the
 	// ")"); every field of the group shares it. Nil outside a group.
 	DeclGroup *Location `json:"decl_group,omitempty"`
+	// Spec is the Go const or var spec the field is one name of, when the
+	// spec declares several names (var a, b = f()); every name's field
+	// shares it. Nil for a spec with one name.
+	Spec *DeclSpec `json:"spec,omitempty"`
 	// Property-specific fields (mainly for C#)
 	IsProperty       bool        `json:"is_property,omitempty"`
 	HasGetter        bool        `json:"has_getter,omitempty"`
@@ -334,6 +338,17 @@ type DistilledField struct {
 	// PSR-19 support fields
 	Description string           `json:"description,omitempty"`
 	Deprecated  *DeprecationInfo `json:"deprecated,omitempty"`
+}
+
+// DeclSpec is a Go const or var spec that declares several names.
+type DeclSpec struct {
+	// Names are all its names, in order; after stripping, a removed one
+	// is _ (internal/language/golang/processor.go#hideSpecNames).
+	Names []string `json:"names"`
+	// Values are its values as written: one per name (each name's field
+	// also has its own as DefaultValue), or the one call that assigns
+	// them all (a, b = f(); the fields then have no DefaultValue), or none.
+	Values []string `json:"values,omitempty"`
 }
 
 // GetNodeKind implements DistilledNode

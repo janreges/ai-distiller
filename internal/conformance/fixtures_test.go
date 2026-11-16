@@ -296,6 +296,22 @@ var fixtures = []fixture{
 		// A const that repeats a hidden spec takes its type, as in go doc.
 		check{Cap: "const-group-hidden-spec-type", Contains: []string{"const (\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel\n\tConfHigh\n)\n"}},
 		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"}},
+		// A spec with several names prints on one line, as written; a
+		// hidden name prints as _ where the spec has values, as go doc
+		// prints it, and is left out of a var with a type and no values.
+		check{Cap: "multi-name-spec", Flags: []string{"--internal=1"}, Contains: []string{
+			"\nvar ConfHead, confTail = confSplit()\n", "\nconst ConfX, ConfY = 1, 2\n",
+			"\nconst confLo, ConfHi = 1, 9\n", "\nvar ConfWide, confTall int\n"}},
+		check{Cap: "multi-name-spec-comments", Flags: []string{"--internal=1", "--comments=1"}, Contains: []string{
+			"\n// CONF_SPEC_HIDDEN_FIRST_DOC\nconst confLo, ConfHi = 1, 9\n", "\nvar ConfWide, confTall int // CONF_SPEC_HIDDEN_LAST_NOTE\n"}},
+		check{Cap: "multi-name-spec-hidden-name", Contains: []string{
+			"\nvar ConfHead, _ = confSplit()\n", "\nconst ConfX, ConfY = 1, 2\n",
+			"\n// CONF_SPEC_HIDDEN_FIRST_DOC\nconst _, ConfHi = 1, 9\n", "\nvar ConfWide int\n"},
+			NotContains: []string{"confTail", "confLo", "confTall", "\nvar ConfHead = confSplit()\n"}},
+		// The comments of a spec stay with its names left, also when the
+		// name they are written before is hidden.
+		check{Cap: "multi-name-spec-hidden-name-comments", Flags: []string{"--comments=1"}, Contains: []string{
+			"\n// CONF_SPEC_HIDDEN_FIRST_DOC\nconst _, ConfHi = 1, 9\n", "\nvar ConfWide int // CONF_SPEC_HIDDEN_LAST_NOTE\n"}},
 		check{Cap: "spec-comments-hidden-by-default", NotContains: []string{"CONF_CONST_TRAILING", "CONF_TYPE_TRAILING"}},
 		// One blank line between declarations, a method's included, above
 		// the doc; none between a doc and its declaration.

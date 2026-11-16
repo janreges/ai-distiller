@@ -119,3 +119,90 @@ func TestProcessWithOptions_ConstGroupWithHiddenSpecs(t *testing.T) {
 	_, docs = run(comments)
 	assert.Equal(t, []string{"Kinds of things.", "a note"}, docs)
 }
+
+func TestProcessWithOptions_SpecHidesRemovedNames(t *testing.T) {
+	src := "package p\n\n" +
+		"func pair() (int, int) { return 1, 2 }\n\n" +
+		"var a, B = pair()\n\n" +
+		"const C, d, E = 1, 2, 3\n\n" +
+		"var F, G int\n\n" +
+		"var h, i = pair()\n"
+	specs := func(opts processor.ProcessOptions) map[string]ir.DeclSpec {
+		file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "p.go", opts)
+		require.NoError(t, err)
+		got := map[string]ir.DeclSpec{}
+		for _, node := range file.Children {
+			if f, ok := node.(*ir.DistilledField); ok && f.Spec != nil {
+				got[f.Name] = *f.Spec
+			}
+		}
+		return got
+	}
+	public := processor.ProcessOptions{IncludeFields: true, IncludeMethods: true}
+
+	// A removed name is _ in the Spec of the names left, so no format
+	// shows it; the values stay. A spec all of whose names are removed
+	// is gone with them.
+	got := specs(public)
+	assert.Equal(t, map[string]ir.DeclSpec{
+		"B": {Names: []string{"_", "B"}, Values: []string{"pair()"}},
+		"C": {Names: []string{"C", "_", "E"}, Values: []string{"1", "2", "3"}},
+		"E": {Names: []string{"C", "_", "E"}, Values: []string{"1", "2", "3"}},
+		"F": {Names: []string{"F", "G"}},
+		"G": {Names: []string{"F", "G"}},
+	}, got)
+
+	// Nothing removed: the names as written
+	all := public
+	all.IncludePrivate = true
+	got = specs(all)
+	assert.Equal(t, []string{"a", "B"}, got["B"].Names)
+	assert.Equal(t, []string{"C", "d", "E"}, got["E"].Names)
+	assert.Equal(t, []string{"h", "i"}, got["i"].Names)
+}
+
+func TestProcessWithOptions_SpecKeepsComments(t *testing.T) {
+	src := "package p\n\n" +
+		"func pair() (int, int) { return 1, 2 }\n\n" +
+		"// Doc of a, B.\n" +
+		"var a, B = pair()\n\n" +
+		"// Doc of C, d.\n" +
+		"var C, d = pair() // end of C, d\n\n" +
+		"// Doc of e, f.\n" +
+		"var e, f = pair() // end of e, f\n"
+	nodes := func(opts processor.ProcessOptions) []string {
+		file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "p.go", opts)
+		require.NoError(t, err)
+		var got []string
+		for _, node := range file.Children {
+			switch n := node.(type) {
+			case *ir.DistilledField:
+				got = append(got, n.Name)
+			case *ir.DistilledComment:
+				got = append(got, "// "+n.Text)
+			}
+		}
+		return got
+	}
+	public := processor.ProcessOptions{IncludeDocstrings: true, IncludeComments: true, IncludeFields: true, IncludeMethods: true}
+
+	// The doc above a spec whose first name is removed, and the comment at
+	// the end of the line of one whose last name is removed, stay with the
+	// names left, the latter right before the last of them; a spec with
+	// no name left keeps nothing
+	assert.Equal(t, []string{"// Doc of a, B.", "B", "// Doc of C, d.", "// end of C, d", "C"}, nodes(public))
+
+	// They follow --docstrings and --comments
+	noDocs := public
+	noDocs.IncludeDocstrings = false
+	assert.Equal(t, []string{"B", "// end of C, d", "C"}, nodes(noDocs))
+	noComments := public
+	noComments.IncludeComments = false
+	assert.Equal(t, []string{"// Doc of a, B.", "B", "// Doc of C, d.", "C"}, nodes(noComments))
+
+	// Nothing removed: as the parser puts them
+	all := public
+	all.IncludePrivate = true
+	assert.Equal(t, []string{"// Doc of a, B.", "a", "B", "// Doc of C, d.", "C", "// end of C, d", "d",
+		"// Doc of e, f.", "e", "// end of e, f", "f"}, nodes(all))
+}

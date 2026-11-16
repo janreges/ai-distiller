@@ -392,6 +392,10 @@ func (f *JSONStructuredFormatter) fieldToStructured(n *ir.DistilledField) map[st
 		field["decl_group"] = n.DeclGroup.StartLine
 	}
 
+	if n.Spec != nil {
+		field["spec"] = n.Spec
+	}
+
 	if n.Implementation != "" {
 		if f.options.Compact {
 			field["has_implementation"] = true

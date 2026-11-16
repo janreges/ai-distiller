@@ -743,7 +743,21 @@ func (p *ASTParser) processGenDecl(decl *ast.GenDecl) []ir.DistilledNode {
 			// type) go right before their const or var, inside its span:
 			// those in a value before the name it is assigned to, the
 			// others, then the comment at the end of the spec's line,
-			// before the last one
+			// before the last one. A spec with several names gives them
+			// all one Spec, with all its names and values, so that the
+			// text prints it on one line as written, the hidden names in
+			// their places; a call that assigns them all (a, b = f()) is
+			// only there, since no name has it to itself
+			var spec *ir.DeclSpec
+			if len(s.Names) > 1 {
+				spec = &ir.DeclSpec{}
+				for _, name := range s.Names {
+					spec.Names = append(spec.Names, name.Name)
+				}
+				for _, value := range s.Values {
+					spec.Values = append(spec.Values, p.exprToString(value))
+				}
+			}
 			for i, name := range s.Names {
 				field := &ir.DistilledField{
 					BaseNode: ir.BaseNode{
@@ -753,6 +767,7 @@ func (p *ASTParser) processGenDecl(decl *ast.GenDecl) []ir.DistilledNode {
 					Visibility: p.getVisibility(name.Name),
 					Modifiers:  []ir.Modifier{},
 					DeclGroup:  group,
+					Spec:       spec,
 				}
 
 				// Determine if const or var
@@ -765,8 +780,8 @@ func (p *ASTParser) processGenDecl(decl *ast.GenDecl) []ir.DistilledNode {
 					field.Type = &ir.TypeRef{Name: p.typeToString(s.Type)}
 				}
 
-				// Get value if specified
-				if s.Values != nil && i < len(s.Values) {
+				// The value assigned to this name, when each has its own
+				if len(s.Values) == len(s.Names) {
 					field.DefaultValue = p.exprToString(s.Values[i])
 				}
 

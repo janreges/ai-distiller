@@ -261,6 +261,11 @@ func (f *XMLFormatter) formatNode(w io.Writer, node ir.DistilledNode, depth int)
 		if n.DeclGroup != nil {
 			f.writeAttr(w, "decl_group", fmt.Sprint(n.DeclGroup.StartLine))
 		}
+		if n.Spec != nil {
+			// Each as a list as written: the names, then the values
+			f.writeAttr(w, "spec_names", strings.Join(n.Spec.Names, ", "))
+			f.writeAttr(w, "spec_values", strings.Join(n.Spec.Values, ", "))
+		}
 		f.writeNodeAttrs(w, n)
 		if n.Implementation != "" && !f.options.Compact {
 			fmt.Fprintln(w, ">")

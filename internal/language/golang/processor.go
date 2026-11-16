@@ -71,6 +71,8 @@ func (p *Processor) ProcessWithOptions(ctx context.Context, reader io.Reader, fi
 		if strippedFile, ok := stripped.(*ir.DistilledFile); ok {
 			keepConstTypes(result, strippedFile)
 			keepGroupDocs(result, strippedFile, s)
+			keepSpecComments(result, strippedFile, s)
+			hideSpecNames(strippedFile)
 			// Dump stripped IR at trace level
 			debug.Lazy(ctx, debug.LevelTrace, func(d debug.Debugger) {
 				d.Dump(debug.LevelTrace, "Stripped Go IR", strippedFile)
@@ -80,6 +82,140 @@ func (p *Processor) ProcessWithOptions(ctx context.Context, reader io.Reader, fi
 	}
 
 	return result, nil
+}
+
+// keepSpecComments puts back the comments of a const or var spec with
+// several names that the stripper dropped with a removed name of it while
+// another is left. The stripper drops the comments before a node with it
+// (Stripper.visitChildList), and the parser puts the spec's doc before its
+// first name, a comment in a value before the name it is assigned to and
+// the one at the end of the spec's line before its last name; but the spec
+// prints whole, on one line, so they belong to the names left. Each comes
+// back in its place, when s keeps it (--comments, --docstrings). original
+// is the file before stripping, stripped after; Spec still ties a name
+// left to its spec.
+func keepSpecComments(original, stripped *ir.DistilledFile, s ir.Visitor) {
+	kept := make(map[ir.Location]ir.DistilledNode)
+	left := make(map[*ir.DeclSpec]int)
+	for _, node := range stripped.Children {
+		kept[node.GetLocation()] = node
+		if field, ok := node.(*ir.DistilledField); ok && field.Spec != nil {
+			left[field.Spec]++
+		}
+	}
+	// Each spec that lost a name but not all: its nodes in the original,
+	// and the same nodes rebuilt
+	type specRun struct{ original, rebuilt []ir.DistilledNode }
+	runs := make(map[*ir.DeclSpec]*specRun)
+	for i := 0; i < len(original.Children); i++ {
+		first, ok := original.Children[i].(*ir.DistilledField)
+		if !ok || first.Spec == nil || runs[first.Spec] != nil || left[first.Spec] == 0 || left[first.Spec] == len(first.Spec.Names) {
+			continue
+		}
+		span := first.Location
+		// From the spec's doc and the comments in its first value, which
+		// are right before its first name (not a group's doc, which is
+		// above the group's keyword), to its last name
+		start := i
+		for start > 0 {
+			c, ok := original.Children[start-1].(*ir.DistilledComment)
+			if !ok {
+				break
+			}
+			inside := c.Location.StartLine >= span.StartLine && c.Location.EndLine <= span.EndLine
+			doc := c.IsDoc() && c.Location.EndLine < span.StartLine &&
+				(first.DeclGroup == nil || c.Location.StartLine > first.DeclGroup.StartLine)
+			if !inside && !doc {
+				break
+			}
+			start--
+		}
+		end := i
+		for j := i + 1; j < len(original.Children); j++ {
+			if field, ok := original.Children[j].(*ir.DistilledField); ok {
+				if field.Spec != first.Spec {
+					break
+				}
+				end = j
+			}
+		}
+		run := &specRun{original: original.Children[start : end+1]}
+		last := -1 // where the last name left is in rebuilt
+		for _, node := range run.original {
+			if shown, ok := kept[node.GetLocation()]; ok {
+				if _, ok := shown.(*ir.DistilledField); ok {
+					last = len(run.rebuilt)
+				}
+				run.rebuilt = append(run.rebuilt, shown)
+			} else if c, ok := node.(*ir.DistilledComment); ok {
+				if visited := c.Accept(s); visited != nil {
+					run.rebuilt = append(run.rebuilt, visited)
+				}
+			}
+		}
+		// The comments of removed names after the last one left go right
+		// before it, as the parser puts a spec's comments before its last
+		// name: the one at the end of the line, those in their values
+		if after := run.rebuilt[last+1:]; len(after) > 0 {
+			name := run.rebuilt[last]
+			run.rebuilt = append(append(run.rebuilt[:last:last], after...), name)
+		}
+		runs[first.Spec] = run
+		i = end
+	}
+	if len(runs) == 0 {
+		return
+	}
+	// Each run rebuilt takes the place of what is left of it
+	of := make(map[ir.Location]*specRun)
+	for _, run := range runs {
+		for _, node := range run.original {
+			of[node.GetLocation()] = run
+		}
+	}
+	children := make([]ir.DistilledNode, 0, len(stripped.Children))
+	done := make(map[*specRun]bool)
+	for _, node := range stripped.Children {
+		run := of[node.GetLocation()]
+		if run == nil {
+			children = append(children, node)
+		} else if !done[run] {
+			done[run] = true
+			children = append(children, run.rebuilt...)
+		}
+	}
+	stripped.Children = children
+}
+
+// hideSpecNames gives the names left of a const or var spec with several
+// names a copy of their Spec in which each name the stripper removed is _,
+// as go doc prints it, so that no output format shows a hidden name; the
+// values stay. stripped is the file after stripping; only its copies change.
+func hideSpecNames(stripped *ir.DistilledFile) {
+	left := make(map[*ir.DeclSpec][]*ir.DistilledField)
+	for _, node := range stripped.Children {
+		if field, ok := node.(*ir.DistilledField); ok && field.Spec != nil {
+			left[field.Spec] = append(left[field.Spec], field)
+		}
+	}
+	for spec, fields := range left {
+		if len(fields) == len(spec.Names) {
+			continue
+		}
+		shown := &ir.DeclSpec{Values: spec.Values}
+		// The names left are in order, so each is the next one that matches
+		for _, name := range spec.Names {
+			if len(fields) > 0 && fields[0].Name == name {
+				fields = fields[1:]
+			} else {
+				name = "_"
+			}
+			shown.Names = append(shown.Names, name)
+		}
+		for _, field := range left[spec] {
+			field.Spec = shown
+		}
+	}
 }
 
 // keepConstTypes gives a const of a group that repeats the expression of a

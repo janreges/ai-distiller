@@ -22,6 +22,17 @@ var (
 	ErrNoName = errors.New("no name")
 )
 
+// The bounds of a name's length.
+var MinName, _ = nameBounds()
+
+// The cut-offs of a short and of a long name.
+const _, LongName = 3, 32
+
+var (
+	// Users, sessions and errors counted since start.
+	UserCount, ErrorCount int64
+)
+
 // Base holds the fields every record has.
 type Base struct {
 	ID int64 `db:"id"`

@@ -545,6 +545,16 @@ func TestXMLFormatter_StructTag(t *testing.T) {
 	assert.Contains(t, out, `<field name="Age" visibility="public" type="int"/>`)
 }
 
+func TestXMLFormatter_Spec(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goSpecFile()))
+
+	out := buf.String()
+	assert.Contains(t, out, `<field name="A" visibility="public" spec_names="A, _" spec_values="pair()"/>`)
+	assert.Contains(t, out, `<field name="Y" visibility="public" modifiers="final" default="2" spec_names="X, Y" spec_values="1, 2"/>`)
+	assert.Contains(t, out, `<field name="G" visibility="public" type="int" spec_names="F, G"/>`)
+}
+
 func TestXMLFormatter_DeclGroup(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goDeclGroupFile()))

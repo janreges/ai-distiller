@@ -63,6 +63,7 @@ func goIndent(n int) string {
 //   - any other comment is set off by a blank line from a node before it, or
 //     from a comment it is apart from in the source.
 func (f *GoFormatter) FormatNodes(w io.Writer, nodes []ir.DistilledNode, indent int) error {
+	nodes = mergeSpecs(nodes)
 	var held, trailing []string
 	heldApart := false // the held comments are apart from the node before
 	write := func(text string) error {
@@ -174,6 +175,74 @@ func (f *GoFormatter) FormatNodes(w io.Writer, nodes []ir.DistilledNode, indent 
 		f.inImports, f.group = false, nil
 	}
 	return write("")
+}
+
+// mergeSpecs returns nodes with the names of each const or var spec that
+// declares several (DistilledField.Spec) merged into one field, which
+// prints the spec on one line as written: `a, b int`, `x, y = 1, 2`,
+// `a, b = f()`. The merged field takes the place of the spec's last name
+// left, spanning from its first one, so the comments between the names
+// (inside a value) stay before it, inside it, and the one at the end of
+// the spec's line right before it. A hidden name prints as _, as go doc
+// prints it, so that each name left keeps its place among the values
+// (`_, Y = 1, 2`, `_, B = f()`) and among those a const repeats (`M, _`);
+// only from a var with a type and no values is it left out (`var A int`
+// of `var A, b int`).
+func mergeSpecs(nodes []ir.DistilledNode) []ir.DistilledNode {
+	out := make([]ir.DistilledNode, 0, len(nodes))
+	for i := 0; i < len(nodes); i++ {
+		first, ok := nodes[i].(*ir.DistilledField)
+		if !ok || first.Spec == nil {
+			out = append(out, nodes[i])
+			continue
+		}
+		// The names of the spec left, with the comments between them
+		names := []*ir.DistilledField{first}
+		var between, pending []ir.DistilledNode
+		last := i
+		for j := i + 1; j < len(nodes); j++ {
+			if c, ok := nodes[j].(*ir.DistilledComment); ok {
+				pending = append(pending, c)
+				continue
+			}
+			next, ok := nodes[j].(*ir.DistilledField)
+			if !ok || next.Spec != first.Spec {
+				break
+			}
+			names = append(names, next)
+			between = append(between, pending...)
+			pending, last = nil, j
+		}
+		merged := *names[len(names)-1]
+		merged.Location.StartLine = first.Location.StartLine
+		merged.Location.StartColumn = first.Location.StartColumn
+		merged.Location.StartByte = first.Location.StartByte
+		merged.Type = first.Type
+		var printed []string
+		if len(first.Spec.Values) == 0 && !slices.Contains(first.Modifiers, ir.ModifierFinal) {
+			// A var with a type and no values: no place matters
+			for _, n := range names {
+				printed = append(printed, n.Name)
+			}
+		} else {
+			left := make(map[string]bool, len(names))
+			for _, n := range names {
+				left[n.Name] = true
+			}
+			for _, name := range first.Spec.Names {
+				if !left[name] {
+					name = "_"
+				}
+				printed = append(printed, name)
+			}
+		}
+		merged.Name = strings.Join(printed, ", ")
+		merged.DefaultValue = strings.Join(first.Spec.Values, ", ")
+		merged.Spec = nil
+		out = append(append(out, between...), &merged)
+		i = last
+	}
+	return out
 }
 
 // groupOf returns the span of the const or var group that nodes[i] prints
