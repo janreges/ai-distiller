@@ -18,6 +18,10 @@
   `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.collectPHPDocComments`
   reads every `/** */` docblock and keys it by the next code line; declarations
   take `@param`, `@return` and `@var` types from it.
+  `internal/language/php/tree_sitter_processor.go#phpDocType` reads only the
+  type expression of a tag (generics, shapes, callable signatures,
+  conditional types, unions, `$this`), never its description; a bracket left
+  open on the line (a multi-line shape) gives no type.
 - Dispatch: `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processNode`
   handles the declaration node types and recurses into any other type. An
   `attribute_list` (`#[...]`) is held and attached to the next declaration as

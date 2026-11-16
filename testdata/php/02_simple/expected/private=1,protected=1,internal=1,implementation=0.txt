@@ -93,7 +93,7 @@ trait TimestampableTrait {
 /** Trait for validation functionality */
 trait ValidatableTrait {
     /** @var array<string, string> Validation errors */
-    private array<string, string> Validation errors $validationErrors;
+    private array<string, string> $validationErrors;
     /**
      * Add validation error
      *
@@ -129,7 +129,7 @@ class Product extends BaseEntity implements CacheableInterface {
     /** @var bool Product availability */
     private bool $isAvailable;
     /** @var list<string> Product categories */
-    private list<string> Product categories $categories;
+    private string[] $categories;
     /** Static constant for cache TTL */
     public const CACHE_TTL = 3600;
     /**

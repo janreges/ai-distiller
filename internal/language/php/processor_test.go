@@ -821,3 +821,41 @@ enum Status: string {
 		{Traits: []string{"C", "D"}},
 	}, uses.Extensions.PHP.TraitUses)
 }
+
+// A @return, @param or @var tag gives the signature only its type; the
+// description after it stays in the docblock. A shape that goes on over
+// several lines gives no type, so the native one stays.
+func TestPHP_DocblockTagsGiveOnlyTheirType(t *testing.T) {
+	src := `<?php
+class C {
+    /** @var array<string, mixed> User preferences */
+    public $preferences;
+
+    /**
+     * @param string $name Property name
+     * @param callable(int $a): void $cb Called for each
+     * @return mixed Property value
+     */
+    public function __get($name, callable $cb) {}
+
+    /** @return \Illuminate\Routing\Route|$this The route */
+    public function route() {}
+
+    /**
+     * @return array{
+     *   id: int
+     * }
+     */
+    public function shape(): array {}
+}
+`
+	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
+	for _, want := range []string{
+		"    public array<string, mixed> $preferences;\n",
+		"    public __get(string $name, callable(int $a): void $cb): mixed\n",
+		"    public route(): \\Illuminate\\Routing\\Route|$this\n",
+		"    public shape(): array\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+}

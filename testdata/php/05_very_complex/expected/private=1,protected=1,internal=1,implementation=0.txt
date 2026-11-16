@@ -56,7 +56,7 @@ class DynamicProxyFactory {
     /** @var WeakMap Cache for generated proxy classes */
     private WeakMap $proxyCache;
     /** @var array<string, WeakReference<callable>> Method interceptors */
-    private array<string, WeakReference<callable>> Method interceptors $interceptors;
+    private array<string, WeakReference<callable>> $interceptors;
     /** @var SplObjectStorage Memoization cache */
     private SplObjectStorage $memoCache;
     /**
@@ -65,7 +65,7 @@ class DynamicProxyFactory {
      * @param object $target Target object
      * @return object Proxy object
      */
-    public createProxy(object $target): object Proxy object
+    public createProxy(object $target): object
     /**
      * Generate proxy object dynamically
      *
@@ -82,7 +82,7 @@ class DynamicProxyFactory {
      * @param ProxyTarget $config Proxy configuration
      * @return string Generated proxy class name
      */
-    private generateProxyClass(ReflectionClass $reflection, ProxyTarget $config): string Generated proxy class name
+    private generateProxyClass(ReflectionClass $reflection, ProxyTarget $config): string
     /**
      * Build proxy class code
      *
@@ -91,28 +91,28 @@ class DynamicProxyFactory {
      * @param ProxyTarget $config Proxy configuration
      * @return string Generated class code
      */
-    private buildProxyClassCode(ReflectionClass $reflection, string $proxyClassName, ProxyTarget $config): string Generated class code
+    private buildProxyClassCode(ReflectionClass $reflection, string $proxyClassName, ProxyTarget $config): string
     /**
      * Generate proxy method code
      *
      * @param ReflectionMethod $method Method reflection
      * @return string Generated method code
      */
-    private generateProxyMethod(ReflectionMethod $method): string Generated method code
+    private generateProxyMethod(ReflectionMethod $method): string
     /**
      * Build parameter list for method
      *
      * @param ReflectionMethod $method Method reflection
      * @return string Parameter list
      */
-    private buildParameterList(ReflectionMethod $method): string Parameter list
+    private buildParameterList(ReflectionMethod $method): string
     /**
      * Build parameter names for method call
      *
      * @param ReflectionMethod $method Method reflection
      * @return string Parameter names
      */
-    private buildParameterNames(ReflectionMethod $method): string Parameter names
+    private buildParameterNames(ReflectionMethod $method): string
     /**
      * Intercept method call
      *
@@ -131,7 +131,7 @@ class DynamicProxyFactory {
      * @param Memoize $config Memoization configuration
      * @return string Cache key
      */
-    private generateCacheKey(object $target, string $methodName, array $arguments, Memoize $config): string Cache key
+    private generateCacheKey(object $target, string $methodName, array $arguments, Memoize $config): string
     /**
      * Call interceptor method
      *
@@ -153,9 +153,9 @@ interface ProxyInterface {
 /** Advanced async operation manager using Fibers */
 class AsyncOperationManager {
     /** @var array<string, Fiber<mixed, mixed, mixed, mixed>> Active fibers */
-    private array<string, Fiber<mixed, mixed, mixed, mixed>> Active fibers $fibers;
+    private array<string, Fiber<mixed, mixed, mixed, mixed>> $fibers;
     /** @var array<string, mixed> Fiber results */
-    private array<string, mixed> Fiber results $results;
+    private array<string, mixed> $results;
     /**
      * Execute async operation
      *
@@ -213,7 +213,7 @@ class OrderService {
      * @return string Order ID
      */
     #[Intercept(before: 'validateOrder', after: 'notifyOrderProcessed')]
-    public processOrder(array{customer_id: int, items: list<array{id: int, quantity: int}>, payment_method: string} $orderData): string Order ID
+    public processOrder(array{customer_id: int, items: list<array{id: int, quantity: int}>, payment_method: string} $orderData): string
     /**
      * Generate cache key for price calculation
      *
@@ -221,7 +221,7 @@ class OrderService {
      * @param array $arguments Method arguments
      * @return string Cache key
      */
-    public generatePriceKey(string $methodName, array $arguments): string Cache key
+    public generatePriceKey(string $methodName, array $arguments): string
     /**
      * Log price calculation
      *
@@ -278,7 +278,7 @@ class OrderService {
      * @param string $orderId Order ID
      * @return array Status information
      */
-    public getOrderStatus(string $orderId): array Status information
+    public getOrderStatus(string $orderId): array
 }
 /** Advanced metaprogramming demonstration */
 class MetaProgrammingDemo {
@@ -290,7 +290,7 @@ class MetaProgrammingDemo {
      * @param array $methods Class methods
      * @return string Generated class name
      */
-    public createDynamicClass(string $className, array $properties, array $methods): string Generated class name
+    public createDynamicClass(string $className, array $properties, array $methods): string
     /**
      * Create method dynamically using Closure
      *
@@ -305,34 +305,34 @@ class MetaProgrammingDemo {
      * @param object $object Object to analyze
      * @return array Analysis result
      */
-    public analyzeObject(object $object): array Analysis result
+    public analyzeObject(object $object): array
     /**
      * Analyze class properties
      *
      * @param ReflectionClass $reflection Class reflection
      * @return array Properties analysis
      */
-    private analyzeProperties(ReflectionClass $reflection): array Properties analysis
+    private analyzeProperties(ReflectionClass $reflection): array
     /**
      * Analyze class methods
      *
      * @param ReflectionClass $reflection Class reflection
      * @return array Methods analysis
      */
-    private analyzeMethods(ReflectionClass $reflection): array Methods analysis
+    private analyzeMethods(ReflectionClass $reflection): array
     /**
      * Analyze class attributes
      *
      * @param ReflectionClass $reflection Class reflection
      * @return array Attributes analysis
      */
-    private analyzeAttributes(ReflectionClass $reflection): array Attributes analysis
+    private analyzeAttributes(ReflectionClass $reflection): array
     /**
      * Get visibility string
      *
      * @param ReflectionProperty|ReflectionMethod $member Class member
      * @return string Visibility
      */
-    private getVisibility(ReflectionProperty|ReflectionMethod $member): string Visibility
+    private getVisibility(ReflectionProperty|ReflectionMethod $member): string
 }
 </file>

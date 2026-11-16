@@ -13,7 +13,7 @@ class User {
     /** @var DateTime|null Creation timestamp */
     protected ?DateTime $createdAt;
     /** @var array<string, mixed> User preferences */
-    private array<string, mixed> User preferences $preferences;
+    private array<string, mixed> $preferences;
     /**
      * Create a new user instance
      *
@@ -72,7 +72,7 @@ class User {
 /** Simple user manager */
 class UserManager {
     /** @var array<int, User> Users storage indexed by user ID */
-    private array<int, User> Users storage indexed by user ID $users;
+    private array<int, User> $users;
     /**
      * Add user to manager
      *

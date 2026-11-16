@@ -30,9 +30,9 @@ interface ContainerInterface {
 /** Simple dependency injection container */
 class Container implements ContainerInterface {
     /** @var array<string, callable|object> Service definitions */
-    private array<string, callable|object> Service definitions $services;
+    private array<string, callable|object> $services;
     /** @var array<string, object> Resolved instances */
-    private array<string, object> Resolved instances $instances;
+    private array<string, object> $instances;
     /** @inheritDoc */
     public register(string $id, callable|object $service): void
     /** @inheritDoc */
@@ -89,7 +89,7 @@ interface RepositoryInterface {
  */
 abstract class AbstractRepository implements RepositoryInterface {
     /** @var array<int, T> In-memory storage */
-    protected array<int, T> In-memory storage $entities;
+    protected array<int, T> $entities;
     /** @var int Next ID counter */
     protected int $nextId;
     /** @inheritDoc */
@@ -142,7 +142,7 @@ interface EventListenerInterface {
 /** Simple event dispatcher */
 class EventDispatcher {
     /** @var array<string, list<EventListenerInterface>> Event listeners */
-    private array<string, list<EventListenerInterface>> Event listeners $listeners;
+    private array<string, list<EventListenerInterface>> $listeners;
     /**
      * Subscribe to an event
      *

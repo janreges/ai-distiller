@@ -187,50 +187,43 @@ func (p *TreeSitterProcessor) parsePHPDoc(text string) *PHPDocInfo {
 
 		// Extract @var type for properties
 		if strings.HasPrefix(line, "@var ") {
-			typeStr := strings.TrimSpace(strings.TrimPrefix(line, "@var"))
-			// For @var, take everything as the type (no parameter name)
-			if typeStr != "" {
-				info.propertyType = p.normalizeArrayType(typeStr)
+			if typ, _, ok := phpDocType(strings.TrimPrefix(line, "@var")); ok && typ != "" {
+				info.propertyType = p.normalizeArrayType(typ)
 				hasTypeInfo = true
 			}
 		}
 
 		// Extract @return type for functions
 		if strings.HasPrefix(line, "@return ") {
-			typeStr := strings.TrimSpace(strings.TrimPrefix(line, "@return"))
-			// For @return, take everything as the type (description is usually on next line)
-			if typeStr != "" {
-				info.returnType = p.normalizeArrayType(typeStr)
+			if typ, _, ok := phpDocType(strings.TrimPrefix(line, "@return")); ok && typ != "" {
+				info.returnType = p.normalizeArrayType(typ)
 				hasTypeInfo = true
 			}
 		}
 
-		// Extract @param types for function parameters
+		// Extract @param types for function parameters:
+		// `@param <type> [&][...]$name [description]`
 		if strings.HasPrefix(line, "@param ") {
-			paramStr := strings.TrimSpace(strings.TrimPrefix(line, "@param"))
-			// For @param, we need to find where the parameter name starts
-			// Complex types can have spaces, so we look for $paramName pattern
-			dollarPos := strings.Index(paramStr, "$")
-			if dollarPos > 0 {
-				// Extract type (everything before the $). The `...` and `&`
-				// of `@param int &...$x` belong to the parameter, not to its
-				// type; the `&` is the code's to declare, the `...` is kept.
-				typeName := strings.TrimSpace(paramStr[:dollarPos])
-				variadic := strings.HasSuffix(typeName, "...")
-				typeName = strings.TrimSpace(strings.TrimSuffix(typeName, "..."))
-				typeName = strings.TrimSpace(strings.TrimSuffix(typeName, "&"))
-				// Extract parameter name
-				rest := paramStr[dollarPos+1:]
-				spacePos := strings.IndexFunc(rest, unicode.IsSpace)
-				paramName := rest
-				if spacePos > 0 {
-					paramName = rest[:spacePos]
-				}
-				if typeName != "" && paramName != "" {
-					info.paramTypes[paramName] = p.normalizeArrayType(typeName)
-					info.variadicParams[paramName] = variadic
-					hasTypeInfo = true
-				}
+			typ, rest, ok := phpDocType(strings.TrimPrefix(line, "@param"))
+			if !ok || typ == "" || strings.HasPrefix(typ, "$") {
+				continue // no type, or a shape that goes on below
+			}
+			// The `&` and `...` belong to the parameter, not to its type; the
+			// `&` is the code's to declare, the `...` is kept.
+			rest = strings.TrimSpace(strings.TrimPrefix(rest, "&"))
+			variadic := strings.HasPrefix(rest, "...")
+			rest = strings.TrimSpace(strings.TrimPrefix(rest, "..."))
+			if !strings.HasPrefix(rest, "$") {
+				continue
+			}
+			paramName := rest[1:]
+			if spacePos := strings.IndexFunc(paramName, unicode.IsSpace); spacePos >= 0 {
+				paramName = paramName[:spacePos]
+			}
+			if paramName != "" {
+				info.paramTypes[paramName] = p.normalizeArrayType(typ)
+				info.variadicParams[paramName] = variadic
+				hasTypeInfo = true
 			}
 		}
 	}
@@ -239,6 +232,76 @@ func (p *TreeSitterProcessor) parsePHPDoc(text string) *PHPDocInfo {
 		return info
 	}
 	return nil
+}
+
+// phpDocType splits the text after a PHPDoc tag (@param, @return, @var) into
+// its leading type expression and the rest: the parameter name and the
+// description. A type can hold generics (`array<string, int>`), shapes
+// (`array{a: int}`), callable signatures (`callable(int): string`,
+// `Closure(): void`), conditional types in parentheses, quoted literals,
+// unions and intersections (also with spaces around `|` and `&`), `?T`,
+// `static` and `$this`. It ends at the first space outside brackets that is
+// not part of such a join, at a `$` that starts the parameter name, or at the
+// `&` or `...` written before it. ok is false when a bracket opened on the
+// line is not closed there (a shape written over several lines).
+func phpDocType(text string) (typ, rest string, ok bool) {
+	s := strings.TrimSpace(text)
+	depth := 0
+	end := len(s)
+	paramStart := func(t string) bool {
+		return strings.HasPrefix(t, "$") || strings.HasPrefix(t, "...")
+	}
+scan:
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\'' || c == '"':
+			if j := strings.IndexByte(s[i+1:], c); j >= 0 {
+				i += j + 1
+			}
+		case c == '<' || c == '(' || c == '[' || c == '{':
+			depth++
+		case c == '>' || c == ')' || c == ']' || c == '}':
+			if depth > 0 {
+				depth--
+			}
+		case depth > 0:
+		case c == '$' && i > 0 && strings.ContainsRune("|&?", rune(s[i-1])) && isThisType(s[i:]):
+			// `Route|$this`
+			i += len("$this") - 1
+		case c == '$' && i > 0, c == '&' && paramStart(s[i+1:]), strings.HasPrefix(s[i:], "..."):
+			end = i
+			break scan
+		case c == ' ' || c == '\t':
+			j := i
+			for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
+				j++
+			}
+			prev := s[i-1]
+			joinAfter := prev == '|' || prev == '&' || prev == ':'
+			joinBefore := j < len(s) && (s[j] == '|' || (s[j] == '&' && !paramStart(strings.TrimSpace(s[j+1:]))))
+			if j < len(s) && (joinAfter || joinBefore) {
+				i = j - 1
+				continue
+			}
+			end = i
+			break scan
+		}
+	}
+	if depth > 0 {
+		return "", s, false
+	}
+	return strings.TrimSpace(s[:end]), strings.TrimSpace(s[end:]), true
+}
+
+// isThisType reports whether t starts with the type `$this` (not with a
+// variable such as `$thisValue`).
+func isThisType(t string) bool {
+	if !strings.HasPrefix(t, "$this") {
+		return false
+	}
+	rest := t[len("$this"):]
+	return rest == "" || (rest[0] != '_' && !unicode.IsLetter(rune(rest[0])) && !unicode.IsDigit(rune(rest[0])))
 }
 
 // normalizeArrayType normalizes array type notation from PHPDoc

@@ -402,5 +402,10 @@ var fixtures = []fixture{
 		check{Cap: "interface-readonly-final-trait-block", Contains: []string{
 			"interface ConfShape {\n    public const CONF_UNIT = 'cm';\n    public confArea(): float\n}\n",
 			"readonly final class ConfPoint {\n    final public const CONF_FINAL = 1;\n}\n",
-			"class ConfTraitUser {\n    use ConfTraitA, ConfTraitB { confGreet as protected confTraitGreet; ConfTraitA::confX insteadof ConfTraitB; }\n}\n"}})},
+			"class ConfTraitUser {\n    use ConfTraitA, ConfTraitB { confGreet as protected confTraitGreet; ConfTraitA::confX insteadof ConfTraitB; }\n}\n"}},
+		// A docblock tag gives only its type to the signature, never its
+		// description.
+		check{Cap: "phpdoc-type-only", Contains: []string{
+			"    public array<int, string> $confNames;\n",
+			"    public confDescribed(array<string, int> $confMap): string\n"}})},
 }

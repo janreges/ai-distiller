@@ -51,7 +51,7 @@ class User {
      * @var array<string, mixed> Internal data storage
      * @internal
      */
-    private array<string, mixed> Internal data storage $data;
+    private array<string, mixed> $data;
     /**
      * Create new user instance
      *
@@ -74,7 +74,7 @@ class User {
      * @api
      * @since 1.0.0
      */
-    public getEmail(): string The user's email
+    public getEmail(): string
     /**
      * Update user's email address
      *
@@ -101,7 +101,7 @@ class User {
      *
      * @internal
      */
-    public __get(string $name): mixed Property value
+    public __get(string $name): mixed
     /**
      * Magic setter for virtual properties
      *
@@ -162,7 +162,7 @@ class UserRepository {
      * @var array<int, User> In-memory user storage
      * @internal
      */
-    private array<int, User> In-memory user storage $users;
+    private array<int, User> $users;
     /**
      * Find user by ID
      *

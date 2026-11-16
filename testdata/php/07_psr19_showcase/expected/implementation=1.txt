@@ -64,7 +64,7 @@ class User {
      * @api
      * @since 1.0.0
      */
-    public getEmail(): string The user's email {
+    public getEmail(): string {
         return $this->data['email'];
     }
     /**
@@ -97,7 +97,7 @@ class User {
      *
      * @internal
      */
-    public __get(string $name): mixed Property value {
+    public __get(string $name): mixed {
         return match($name) {
             'id' => $this->id,
             'name' => $this->data['name'],

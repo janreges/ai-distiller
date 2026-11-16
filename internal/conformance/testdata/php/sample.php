@@ -51,6 +51,17 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
         exit;
     }
 
+    /** @var array<int, string> Conf names in order */
+    public $confNames = [];
+
+    /**
+     * @param array<string, int> $confMap The conf map
+     * @return string The conf description
+     */
+    public function confDescribed(array $confMap): string {
+        return '';
+    }
+
     public function __call($confMethod, $confArgs) {
         return null;
     }

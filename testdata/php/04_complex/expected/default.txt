@@ -53,7 +53,7 @@ class AttributeProcessor {
      * @param object $instance Object instance
      * @return array{class: list<array{name: string, arguments: array<mixed>, instance: object}>, methods: array<string, list<array{name: string, arguments: array<mixed>, instance: object}>>, properties: array<string, list<array{name: string, arguments: array<mixed>, instance: object}>>} Processed attributes
      */
-    public processAttributes(object $instance): array{class: list<array{name: string, arguments: array<mixed>, instance: object}>, methods: array<string, list<array{name: string, arguments: array<mixed>, instance: object}>>, properties: array<string, list<array{name: string, arguments: array<mixed>, instance: object}>>} Processed attributes
+    public processAttributes(object $instance): array{class: list<array{name: string, arguments: array<mixed>, instance: object}>, methods: array<string, list<array{name: string, arguments: array<mixed>, instance: object}>>, properties: array<string, list<array{name: string, arguments: array<mixed>, instance: object}>>}
     /**
      * Find methods with specific attribute
      *
@@ -103,7 +103,7 @@ class UserCreateDto {
     #[Validate('max:120', 'Age cannot exceed 120')]
     public int $age;
     /** @var array<string, mixed> User preferences */
-    public array<string, mixed> User preferences $preferences;
+    public array<string, mixed> $preferences;
     /**
      * Create DTO from array
      *
@@ -116,7 +116,7 @@ class UserCreateDto {
      *
      * @return array Validation errors
      */
-    public validate(): array Validation errors
+    public validate(): array
 }
 /** Advanced service locator with lazy loading */
 class ServiceLocator {

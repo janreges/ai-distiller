@@ -53,7 +53,7 @@ class DynamicProxyFactory {
      * @param object $target Target object
      * @return object Proxy object
      */
-    public createProxy(object $target): object Proxy object
+    public createProxy(object $target): object
     /**
      * Intercept method call
      *
@@ -130,7 +130,7 @@ class OrderService {
      * @return string Order ID
      */
     #[Intercept(before: 'validateOrder', after: 'notifyOrderProcessed')]
-    public processOrder(array{customer_id: int, items: list<array{id: int, quantity: int}>, payment_method: string} $orderData): string Order ID
+    public processOrder(array{customer_id: int, items: list<array{id: int, quantity: int}>, payment_method: string} $orderData): string
     /**
      * Generate cache key for price calculation
      *
@@ -138,14 +138,14 @@ class OrderService {
      * @param array $arguments Method arguments
      * @return string Cache key
      */
-    public generatePriceKey(string $methodName, array $arguments): string Cache key
+    public generatePriceKey(string $methodName, array $arguments): string
     /**
      * Get async operation status
      *
      * @param string $orderId Order ID
      * @return array Status information
      */
-    public getOrderStatus(string $orderId): array Status information
+    public getOrderStatus(string $orderId): array
 }
 /** Advanced metaprogramming demonstration */
 class MetaProgrammingDemo {
@@ -157,7 +157,7 @@ class MetaProgrammingDemo {
      * @param array $methods Class methods
      * @return string Generated class name
      */
-    public createDynamicClass(string $className, array $properties, array $methods): string Generated class name
+    public createDynamicClass(string $className, array $properties, array $methods): string
     /**
      * Create method dynamically using Closure
      *
@@ -172,6 +172,6 @@ class MetaProgrammingDemo {
      * @param object $object Object to analyze
      * @return array Analysis result
      */
-    public analyzeObject(object $object): array Analysis result
+    public analyzeObject(object $object): array
 }
 </file>
