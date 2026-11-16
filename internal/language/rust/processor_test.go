@@ -970,11 +970,13 @@ func tableMacro(lead string, n int) string {
 
 // A long table in a macro body is not parsed as items: tree-sitter's error
 // recovery is quadratic on text that is not items (20,000 entries took 15 s).
+// The linear path takes about 0.3 s alone; the limit leaves room for a full
+// parallel test run on a loaded machine, where it took 2.5 s.
 func TestRust_MacroBodyTableIsNotParsed(t *testing.T) {
 	src := tableMacro("", 20000)
 	start := time.Now()
 	file := parseRust(t, src)
-	assert.Less(t, time.Since(start), 2*time.Second)
+	assert.Less(t, time.Since(start), 8*time.Second)
 	assert.Equal(t, []string{"after"}, allNames(file))
 }
 
