@@ -97,7 +97,7 @@ AI Distiller (aid) **DOES NOT perform analysis** - it generates prompts with dis
 
 ### 💾 Output Formats
 
-- **Distill tools** (`distill_file`, `distill_directory`, `distill_with_dependencies`): return the distilled code directly; nothing is cached or written
+- **Distill tools** (`distill_file`, `distill_directory`, `distill_with_dependencies`): return the distilled code directly; nothing is cached or written. Before the first `<file>` block comes only aid's one-line summary, plus any `Note:` or `Warning:` line aid prints about the run, all without colour codes. What the result is and how to use it is said once, in each tool's description, not in every result
 - **AI action tools**: always write a markdown file and return its path, whatever the size
 - **File naming**: `.aid/<ACTION>.<YYYY-MM-DD>.<HH-MM-SS>.<folder>.md` in aid's project root, which `AID_CONFINE_ROOT` keeps inside `AID_ROOT` (for example `BUG-HUNTING-ANALYSIS`, `SECURITY-AUDIT`, `REFACTORING-ANALYSIS`, `DIAGRAMS-ANALYSIS`); the two flow actions write task lists and directories under `.aid/` in `AID_ROOT`
 - **Content**: AI prompt + distilled code in one file

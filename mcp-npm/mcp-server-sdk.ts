@@ -9,7 +9,7 @@ import * as path from "path";
 import * as os from "os";
 import * as fs from "fs";
 import { runAid, limitsFromEnv, AidRunError, SerialQueue } from "./run-aid.js";
-import { aiActionText, withIncompleteNotice, truncationNotice, spawnFailureMessage } from "./tool-text.js";
+import { aiActionText, aidOutputText, aidErrorText, withIncompleteNotice, truncationNotice, spawnFailureMessage } from "./tool-text.js";
 import { listFiles, listFilesText, MAX_LIST_ENTRIES } from "./list-files.js";
 import { confinePath, confinedEnv } from "./confine.js";
 
@@ -52,6 +52,16 @@ function requireBinary(): void {
 
 /** Ends the description of every path parameter: the server reads only under AID_ROOT (confinePath). */
 const IN_ROOT = " (inside the server root AID_ROOT; a relative path is resolved against it)";
+
+/**
+ * Ends the description of the distill_* tools: what aid's --show-ai-agent-instructions
+ * paragraph told the agent on every call, said once per session in tools/list.
+ */
+const DISTILL_RESULT = "\n\nRESULT: the code's outline, not compilable code: signatures, types, imports and doc comments " +
+  "of the members the include_* parameters select (by default public members without function bodies or comments), " +
+  "in the text format one <file path=\"...\"> block per file. Use it in place of reading the source files for this " +
+  "information; set include_implementation or expand when you need a function body. aid's notes about the run " +
+  "(lines starting with \"Note:\" or \"Warning:\") and its one-line summary come before the output.";
 
 /**
  * Input schemas of the specialized tools and aid_analyze, exported for the tests.
@@ -171,7 +181,9 @@ export class AidDistillerServer {
     const cwd = process.env.AID_ROOT || process.cwd();
     const limits = limitsFromEnv(process.env);
     // aid itself stays inside AID_ROOT: walks, followed imports, its .aid/ files.
-    const env = confinedEnv(process.env, cwd);
+    // NO_COLOR: aid's error line and an older aid's summary would otherwise carry
+    // ANSI colour codes, which an MCP client shows as text.
+    const env: NodeJS.ProcessEnv = { ...confinedEnv(process.env, cwd), NO_COLOR: '1' };
     if (isDebug) {
       console.error(`[AID MCP] Running command: ${binaryPath} ${JSON.stringify(args)}`);
       console.error(`[AID MCP] Working directory: ${cwd}, AID_CONFINE_ROOT=${env.AID_CONFINE_ROOT}`);
@@ -180,14 +192,12 @@ export class AidDistillerServer {
 
     try {
       const { stdout, stderr, truncated } = await runAid(binaryPath, args, { cwd, env, ...limits });
-      // Put stderr (progress/info) first, then the actual content
-      let result = stderr.trim() ? stderr + '\n\n' : '';
-      result += stdout;
+      const result = aidOutputText(stdout, stderr);
       return truncated ? withIncompleteNotice(result, truncationNotice(limits.maxOutputBytes)) : result;
     } catch (error) {
       if (error instanceof AidRunError) {
         console.error(`[AID MCP] aid run failed (${error.kind}): ${error.message}`);
-        if (error.kind === 'exit') throw new Error(error.stderr || error.message);
+        if (error.kind === 'exit') throw new Error(aidErrorText(error.stderr) || error.message);
         if (error.kind === 'spawn') throw new Error(spawnFailureMessage(binaryPath, cwd, error.message));
       }
       throw error;
@@ -203,7 +213,7 @@ export class AidDistillerServer {
       "distill_file",
       {
         title: "Extract Code Structure from File",
-        description: "Extracts essential code structure from a single file - the core functionality of AI Distiller. Returns clean, structured code signatures optimized for AI context windows.\n\nUSAGE: Essential for providing accurate code context to AI assistants. Automatically detects language and extracts API signatures, types, and structure while removing unnecessary implementation details.",
+        description: "Extracts essential code structure from a single file - the core functionality of AI Distiller. Returns clean, structured code signatures optimized for AI context windows.\n\nUSAGE: Essential for providing accurate code context to AI assistants. Automatically detects language and extracts API signatures, types, and structure while removing unnecessary implementation details." + DISTILL_RESULT,
         inputSchema: z.strictObject({
           file_path: z.string().describe("Path to the file to distill" + IN_ROOT),
           include_private: z.boolean().optional().describe("Include private members (default: false)"),
@@ -219,7 +229,7 @@ export class AidDistillerServer {
       },
       async (params) => {
         if (isDebug) console.error(`[AID MCP] distill_file called with params: ${JSON.stringify(params)}`);
-        const args = [this.pathArg('file_path', params.file_path), '--stdout', '--show-ai-agent-instructions'];
+        const args = [this.pathArg('file_path', params.file_path), '--stdout'];
         
         if (params.output_format) args.push(`--format=${params.output_format}`);
         if (params.include_private) args.push('--private=1');
@@ -255,7 +265,7 @@ export class AidDistillerServer {
       "distill_directory",
       {
         title: "Extract Code Structure from Directory",
-        description: "Extracts essential code structure from entire directories - the core functionality of AI Distiller. Processes all supported programming languages and returns structured API/code signatures optimized for AI context windows.\n\nUSAGE: Perfect for understanding codebases, API discovery, and providing accurate code context to AI assistants. Supports filtering by visibility levels, file patterns, and content types.",
+        description: "Extracts essential code structure from entire directories - the core functionality of AI Distiller. Processes all supported programming languages and returns structured API/code signatures optimized for AI context windows.\n\nUSAGE: Perfect for understanding codebases, API discovery, and providing accurate code context to AI assistants. Supports filtering by visibility levels, file patterns, and content types." + DISTILL_RESULT,
         inputSchema: z.strictObject({
           directory_path: z.string().describe("Path to the directory to distill" + IN_ROOT),
           recursive: z.boolean().optional().describe("Process subdirectories recursively (default: true)"),
@@ -274,7 +284,7 @@ export class AidDistillerServer {
       },
       async (params) => {
         if (isDebug) console.error(`[AID MCP] distill_directory called with params: ${JSON.stringify(params)}`);
-        const args = [this.pathArg('directory_path', params.directory_path), '--stdout', '--show-ai-agent-instructions'];
+        const args = [this.pathArg('directory_path', params.directory_path), '--stdout'];
         
         if (params.output_format) args.push(`--format=${params.output_format}`);
         if (params.recursive === false) args.push('--recursive=0');
@@ -313,7 +323,7 @@ export class AidDistillerServer {
       "distill_with_dependencies",
       {
         title: "Dependency-Aware Code Distillation",
-        description: "EXPERIMENTAL (regex-based, may miss imports): returns the distilled target file followed by the distilled project files it imports, up to max_depth levels of imports. Each followed file is distilled whole with the same options; paths are relative to the target file's directory. Imports of the standard library and of installed packages are not followed, so a result holding only the target file means none of its imports resolved to a project file. Never reads a file outside AID_ROOT (the server root) or outside the repository of the target file (the nearest directory holding .git); followed files pass .aidignore and the include/exclude rules of a directory walk.\n\nUSAGE: context for one file together with the local code it depends on.",
+        description: "EXPERIMENTAL (regex-based, may miss imports): returns the distilled target file followed by the distilled project files it imports, up to max_depth levels of imports. Each followed file is distilled whole with the same options; paths are relative to the target file's directory. Imports of the standard library and of installed packages are not followed, so a result holding only the target file means none of its imports resolved to a project file. Never reads a file outside AID_ROOT (the server root) or outside the repository of the target file (the nearest directory holding .git); followed files pass .aidignore and the include/exclude rules of a directory walk.\n\nUSAGE: context for one file together with the local code it depends on." + DISTILL_RESULT,
         inputSchema: z.strictObject({
           file_path: z.string().describe("Target file to analyze" + IN_ROOT),
           max_depth: z.number().default(2).describe("Levels of imports to follow, 1 = only what the target file imports directly (default: 2)"),
@@ -330,7 +340,7 @@ export class AidDistillerServer {
       },
       async (params) => {
         if (isDebug) console.error(`[AID MCP] distill_with_dependencies called with params: ${JSON.stringify(params)}`);
-        const args = [this.pathArg('file_path', params.file_path), '--dependency-aware', '--stdout', '--show-ai-agent-instructions'];
+        const args = [this.pathArg('file_path', params.file_path), '--dependency-aware', '--stdout'];
         
         // Add max-depth parameter
         args.push(`--max-depth=${params.max_depth || 2}`);

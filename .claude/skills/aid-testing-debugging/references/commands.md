@@ -101,4 +101,8 @@ go test -count=1 -run 'TestExpandSymbols' ./internal/stripper
 `npm test` runs `npm run build && node --test`: it compiles the TypeScript into
 the dist directory of mcp-npm (the `outDir` of `mcp-npm/tsconfig.json`,
 ignored by git) and runs `mcp-npm/test/*.test.js` with node's built-in runner.
-Run `npm ci` in `mcp-npm/` first when `node_modules/` is missing.
+Run `npm ci` in `mcp-npm/` first when `node_modules/` is missing. The tests
+of `mcp-npm/test/distill-output.test.js` that call tools run the real binary
+in the package's `bin/aid` and are skipped without one (as in CI); build it with
+`CGO_ENABLED=1 CGO_CFLAGS="-O2 -w" go build -o mcp-npm/bin/aid ./cmd/aid`
+(git ignores it).

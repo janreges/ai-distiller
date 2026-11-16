@@ -185,10 +185,10 @@ the postinstall, not the binary. Start-up chain:
    `mcp-npm/mcp-server-sdk.ts#AidDistillerServer.executeAidCommand` queues
    aid's argument list on a `mcp-npm/run-aid.ts#SerialQueue`: one `aid` at a
    time, and a failing run does not block the next. `mcp-npm/run-aid.ts#runAid`
-   spawns the binary without a shell, stdin ignored, in `AID_ROOT`. The result
-   is aid's stderr (if any), a blank line, its stdout; AI-action tools put the
-   path of aid's file in front (`mcp-npm/tool-text.ts#aiActionText`). A
-   non-zero exit is a tool error carrying aid's stderr.
+   spawns the binary without a shell, stdin ignored, in `AID_ROOT`, with `NO_COLOR=1`. The result is
+   aid's stderr (`Note:` lines, one summary line), a blank line, its stdout (`mcp-npm/tool-text.ts#aidOutputText`);
+   AI-action tools put their file's path first (`mcp-npm/tool-text.ts#aiActionText`). A non-zero exit
+   is a tool error with aid's stderr up to its CLI usage block (`mcp-npm/tool-text.ts#aidErrorText`).
 
 The server's environment:
 
@@ -207,16 +207,16 @@ The 16 tools are registered in `mcp-npm/mcp-server-sdk.ts` by the
 `registerAIActionTools`, `registerLegacyTools` and `registerMetaTools`;
 `list_files` and `get_capabilities` do not run `aid`. Table:
 `references/mcp-tools.md`. The package tests (`(cd mcp-npm && npm test)`)
-never run a tool against the real binary
-(`.claude/skills/aid-testing-debugging/SKILL.md`): try a changed tool by hand
-(`references/mcp-tools.md`, last section).
+run tools against the real binary only when the package's `bin/aid` exists
+(`mcp-npm/test/distill-output.test.js`; CI has none, so they skip): try a
+changed tool by hand too (`references/mcp-tools.md`, last section).
 
 ## 6. A new CLI flag and MCP
 
 The CLI side is the checklist "Adding a flag" in
 `.claude/skills/aid-architecture/references/cli-flags.md`. For MCP, first
 decide whether an agent needs the flag per call. The server fixes where
-output goes (`distill_*` always pass `--stdout --show-ai-agent-instructions`;
+output goes (`distill_*` always pass `--stdout`; their descriptions say what the result is;
 AI-action tools let `aid` write its file and report the path), so a flag
 that only changes where output goes stays out.
 

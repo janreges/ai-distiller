@@ -4,8 +4,22 @@ const path = require('node:path');
 const os = require('node:os');
 const {
   extractSavedPath, savedPathLine, truncationNotice, spawnFailureMessage,
-  aiActionText, withIncompleteNotice,
+  aiActionText, withIncompleteNotice, aidOutputText, aidErrorText,
 } = require('../dist/tool-text.js');
+
+test("aidErrorText keeps aid's error and drops the CLI usage block after it", () => {
+  const usage = '\n\nUsage:\n  aid [path] [flags]\n\nExamples:\n  aid .                  # Process current directory\n';
+  assert.equal(aidErrorText(`Error: path does not exist: nope.go${usage}`), 'Error: path does not exist: nope.go');
+  assert.equal(aidErrorText('Error: something else\n'), 'Error: something else');
+  assert.equal(aidErrorText(''), '');
+});
+
+test("aidOutputText puts aid's stderr first, trimmed, and nothing when stderr is empty", () => {
+  const stdout = '<file path="a.go">\nfunc A()\n</file>\n';
+  assert.equal(aidOutputText(stdout, ''), stdout);
+  assert.equal(aidOutputText(stdout, '\n  \n'), stdout);
+  assert.equal(aidOutputText(stdout, 'Note: one\nsummary\n'), `Note: one\nsummary\n\n${stdout}`);
+});
 
 test('extracts the path of a prompt action', () => {
   const out = "✅ AI action 'prompt-for-bug-hunting' completed successfully! (0.12s)\n📄 AI prompt with distilled code saved to:\n💾 /p/.aid/BUG-HUNTING.2026-11-15.src.md (41.3 kB)\n";

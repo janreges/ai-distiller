@@ -42,8 +42,10 @@ Registered Tools", parameters per tool) and the root `README.md` (section
   (`Unrecognized key: "include_privat"`), and the advertised JSON schema has
   `additionalProperties: false`.
 - The run goes through the serial queue, the timeout and the output cap
-  (SKILL.md section 5). A non-zero exit of `aid` is a tool error with aid's
-  stderr.
+  (SKILL.md section 5), with `NO_COLOR=1` in aid's environment. A non-zero
+  exit of `aid` is a tool error with aid's stderr up to the CLI usage block
+  that aid prints after every error (`mcp-npm/tool-text.ts#aidErrorText`):
+  its example command lines and flags are nothing a tool call can pass.
 
 The common filter parameters, where a tool has them:
 
@@ -68,15 +70,23 @@ true there, and only an explicit `false` leaves the flags out;
 
 ## Distillation tools (`registerCoreTools`)
 
-Fixed arguments: `--stdout --show-ai-agent-instructions`, so `aid` prints the
-result and writes no file. An empty result is a tool error ("No output
-received from aid command ...").
+Fixed argument: `--stdout`, so `aid` prints the result and writes no file.
+The tools do not pass `--show-ai-agent-instructions`: its paragraph came
+before the first `<file` block of every result. What an agent needs from it
+is in each description instead (`DISTILL_RESULT` in
+`mcp-npm/mcp-server-sdk.ts`, sent once per session in `tools/list`): the
+result is an outline, not compilable code, to use in place of reading the
+sources, and `include_implementation` or `expand` bring a body. The tool text
+is aid's stderr (its `Note:` and `Warning:` lines, then the one-line summary,
+without colour codes: the server sets `NO_COLOR=1`), a blank line, and the
+output (`mcp-npm/tool-text.ts#aidOutputText`). An empty result is a tool
+error ("No output received from aid command ...").
 
 | Tool | Parameters (`*` required) | `aid` arguments |
 |---|---|---|
-| `distill_file` | `file_path`*, `output_format`, `include_private`, `include_protected`, `include_internal`, `include_implementation`, `include_comments`, `include_fields`, `include_methods`, `expand` | `<file_path> --stdout --show-ai-agent-instructions`, then the filter flags in the order of the table above |
-| `distill_directory` | `directory_path`*, `recursive` (boolean, default true), the parameters of `distill_file`, `include_patterns`, `exclude_patterns` | `<directory_path> --stdout --show-ai-agent-instructions`, `--format`, `--recursive=0` when `recursive` is false, the visibility, content, include, exclude and expand flags |
-| `distill_with_dependencies` | `file_path`*, `max_depth` (number, default 2), the parameters of `distill_file` | `<file_path> --dependency-aware --stdout --show-ai-agent-instructions --max-depth=<max_depth>` (`0` becomes `2`: the handler uses `max_depth \|\| 2`), then the filter flags; no include or exclude patterns |
+| `distill_file` | `file_path`*, `output_format`, `include_private`, `include_protected`, `include_internal`, `include_implementation`, `include_comments`, `include_fields`, `include_methods`, `expand` | `<file_path> --stdout`, then the filter flags in the order of the table above |
+| `distill_directory` | `directory_path`*, `recursive` (boolean, default true), the parameters of `distill_file`, `include_patterns`, `exclude_patterns` | `<directory_path> --stdout`, `--format`, `--recursive=0` when `recursive` is false, the visibility, content, include, exclude and expand flags |
+| `distill_with_dependencies` | `file_path`*, `max_depth` (number, default 2), the parameters of `distill_file` | `<file_path> --dependency-aware --stdout --max-depth=<max_depth>` (`0` becomes `2`: the handler uses `max_depth \|\| 2`), then the filter flags; no include or exclude patterns |
 
 `--dependency-aware` is experimental and regex-based; the tool's description
 says so.

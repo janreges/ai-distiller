@@ -17,6 +17,7 @@ they read `testdata/`, the conformance fixtures or a built binary.
 | `internal/conformance` | `conformance_test.go`, `fixtures_test.go`, `known_gaps_test.go` | `TestConformance`: every capability check of every language on `internal/conformance/testdata/`, with `knownGaps`; `TestKnownGapsAreLive`: every gap key names a check |
 | | `unhandled_test.go` | `TestNoUnhandledNodesInTestdata`: no text formatter drops a node kind of any `testdata/*/*/source.*` unless it is in `knownUnhandled`, and every listed pair is still dropped |
 | | `cli_test.go` | CLI contract on the built binary: a path argument wins over piped stdin and an open pipe does not hang it; `-` and no argument read stdin; `--lang` aliases, unknown and undetected languages; TSX on stdin matches a `.tsx` file; `--stdout` and `-o` combinations and the default `.aid/` file; summary sizes and wording; structured formats leak no metadata; `-o` with `--ai-action` fails; `--exclude-items=internal` removes internal members and keeps private ones |
+| | `summary_colour_test.go` | the summary on a stderr that is a pipe: one line, no ANSI colour code, with and without `NO_COLOR` |
 
 ## Parsers (`internal/language`)
 
@@ -61,7 +62,7 @@ they read `testdata/`, the conformance fixtures or a built binary.
 | `internal/ir` | `types_test.go`, `visitor_test.go`, `comment_test.go` | node types and their JSON, visitors and walker; parsers use the comment-format constants (a scan of `internal/language`) |
 | `internal/project` | `root_test.go` | project root detection and the `.aid/` directory |
 | `internal/semantic` | `typescript_analyzer_test.go` | the TypeScript analyzer on inline source |
-| `internal/summary` | `*_formatter_test.go`, `printed_test.go` | the summary styles; printed output is not offered for loading |
+| `internal/summary` | `*_formatter_test.go`, `printed_test.go`, `colour_test.go` | the summary styles; printed output is not offered for loading; no colour codes outside a terminal or with `NO_COLOR` |
 | `internal/aiactions` | `source_files_test.go` | which source files an AI action collects |
 | `cmd/ast-dump` | `main_test.go` | the tree-sitter dump of each tree-sitter language; Go and Swift are refused (build tag `cgo`) |
 
@@ -76,5 +77,8 @@ own Go module, so `go list ./...` and the full suite do not include them.
 | `mcp-npm/test/tool-text.test.js` | `npm test` | texts the MCP tools return: saved paths, truncation notice, spawn failures, removed parameters |
 | `mcp-npm/test/tool-schemas.test.js` | `npm test` | the tool input schemas, through a real SDK client connected to the server in memory: every advertised schema has `additionalProperties: false`, an unknown or mistyped key fails with a `-32602` error that names it, a tool without parameters takes a call without arguments |
 | `mcp-npm/test/list-files.test.js` | `npm test` | the file listing tool: missing path, file instead of directory, unreadable subdirectories, the cap |
+| `mcp-npm/test/confine.test.js` | `npm test` | path confinement to `AID_ROOT` on a real fixture with symlinks out of it, also through every tool's path parameter; `AID_CONFINE_ROOT` in a child's environment |
+| `mcp-npm/test/protocol-version.test.js` | `npm test` | `get_capabilities` reports the protocol version negotiated in `initialize` |
+| `mcp-npm/test/distill-output.test.js` | `npm test` | the `distill_*` descriptions in `tools/list`; with a real binary in the package's `bin/aid` (skipped without one, as in CI): at most the summary line and aid's `Note:` lines before the first block, no colour codes, aid's error as a tool error |
 | `mcp-npm/test/postinstall.test.js` | `npm test` | postinstall helpers: platform mapping and unsupported platforms, asset names, versions, checksum lookup and verification, download errors |
 | `scripts/tests/install_sh_test.sh`, `scripts/tests/check_skill_anchors_test.sh`, `scripts/tests/readme_links_test.sh` | CI job `checks` | the installer's version resolution; the skill anchor check; the relative links in `README.md` and `CONTRIBUTING.md` point at existing paths |

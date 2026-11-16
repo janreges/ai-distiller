@@ -35,6 +35,29 @@ export function savedPathLine(output: string, root: string): string {
   return lines.join("\n");
 }
 
+/**
+ * The tool text of a successful aid run: aid's stderr, then a blank line, then its
+ * stdout. In a distill run stderr holds the "Note:" and "Warning:" lines about the
+ * run and, last, the one-line summary, so they stay at the head, where a client
+ * that keeps only the head of a long result still shows them.
+ */
+export function aidOutputText(stdout: string, stderr: string): string {
+  const head = stderr.trim();
+  return head ? `${head}\n\n${stdout}` : stdout;
+}
+
+/** The CLI usage block aid prints after every error (internal/cli/root.go#Execute). */
+const USAGE_BLOCK = "\n\nUsage:\n  aid [path] [flags]";
+
+/**
+ * The tool error of a failed aid run: aid's stderr without the CLI usage block that
+ * follows its error line, whose command lines and flags an agent cannot pass to a tool.
+ */
+export function aidErrorText(stderr: string): string {
+  const at = stderr.indexOf(USAGE_BLOCK);
+  return (at >= 0 ? stderr.slice(0, at) : stderr).trim();
+}
+
 const NOTICE_START = "[Output incomplete:";
 
 /** Output cut at the size cap: the notice goes first, where a client that keeps only the head still shows it, and last. */
