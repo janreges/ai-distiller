@@ -1,6 +1,32 @@
 <file path="source.go">
 package declarations
 
+import (
+	"errors"
+)
+
+// Role is a user's role.
+type Role int
+
+// The roles; the zero value is no role.
+const (
+	_ Role = iota
+	// RoleReader can read.
+	RoleReader
+	RoleWriter
+	roleRoot
+	// RoleAdmin can do anything.
+	RoleAdmin = 99
+)
+
+// The errors of NewUser.
+var (
+	ErrNoName = errors.New("no name")
+	errClosed = errors.New("closed")
+)
+
+const defaultRole = RoleReader
+
 // Base holds the fields every record has.
 type Base struct {
 	ID int64 `db:"id"`

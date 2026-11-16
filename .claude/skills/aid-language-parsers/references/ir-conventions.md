@@ -24,7 +24,7 @@ declaration, so a parser has to fill them.
 | `DistilledEnum` | yes | `Name`, `Visibility`, `Modifiers` (TypeScript: `export`), `Type` |
 | `DistilledTypeAlias` | no | `Name`, `Visibility`, `Modifiers`, `TypeParams`, `Type` |
 | `DistilledFunction` | no | `Name`, `Visibility`, `Modifiers`, `Decorators`, `TypeParams`, `Parameters`, `Returns`, `Throws`, `Implementation`, `Deprecated`, `Description` |
-| `DistilledField` | no | `Name`, `Visibility`, `Modifiers`, `Type`, `DefaultValue`, `Decorators`, `IsProperty`, `HasGetter`, `HasSetter`, `GetterVisibility`, `SetterVisibility`; `Implementation` (JavaScript and TypeScript only): the whole initializer when `DefaultValue` is its signature with function bodies left out or a placeholder (`{...}`, `configureStore(...)`); `Tag` (Go only): a struct field's tag as written, quotes included, on every name of the field |
+| `DistilledField` | no | `Name`, `Visibility`, `Modifiers`, `Type`, `DefaultValue`, `Decorators`, `IsProperty`, `HasGetter`, `HasSetter`, `GetterVisibility`, `SetterVisibility`; `Implementation` (JavaScript and TypeScript only): the whole initializer when `DefaultValue` is its signature with function bodies left out or a placeholder (`{...}`, `configureStore(...)`); `Tag` (Go only): a struct field's tag as written, quotes included, on every name of the field; `DeclGroup` (Go only): the span of the parenthesized `const ( ... )` or `var ( ... )` the field is declared in, shared by all its fields, nil outside one; the structured formats print its start line as `decl_group` |
 | `DistilledComment` | no | `Text` (without delimiters), `Format`, `Inner` |
 | `DistilledRawContent` | no | `Content`, printed as is |
 
@@ -121,12 +121,14 @@ flags it stays: a C# namespace holding only an internal class prints
 `namespace N;`.
 
 `Extensions` carries language-specific data (`internal/ir/types.go#NodeExtensions`).
-On the live path Java (`Extensions.Java`), PHP (`Extensions.PHP`), Rust
-(`Extensions.Rust`: `IsUnsafe`, the `ABI` of an `extern` function, the
-`VisibilityPath` of `pub(in path)`, a tuple struct's arity, the number of
-private named fields of a struct or union and a header's `where` clause),
-JavaScript (`IsFunctionExpression`, a file's `HasJSX`) and TypeScript (a
-file's `HasJSX`, `IsGlobal` on the package of `declare global`) set it.
+On the live path Go (`Extensions.Go`: `ImportDoc` and `ImportBlockEnd`
+on the comments of an import declaration), Java (`Extensions.Java`), PHP
+(`Extensions.PHP`), Rust (`Extensions.Rust`: `IsUnsafe`, the `ABI` of an
+`extern` function, the `VisibilityPath` of `pub(in path)`, a tuple struct's
+arity, the number of private named fields of a struct or union and a header's
+`where` clause), JavaScript (`IsFunctionExpression`, a file's `HasJSX`) and
+TypeScript (a file's `HasJSX`, `IsGlobal` on the package of `declare global`)
+set it.
 
 ## Encoded differently per language
 

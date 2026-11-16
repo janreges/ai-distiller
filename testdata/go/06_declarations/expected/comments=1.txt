@@ -1,7 +1,28 @@
 <file path="source.go">
-// Package declarations holds unexported names next to exported ones, and
-// struct tags.
+// Package declarations holds unexported names next to exported ones, struct
+// tags, and grouped consts and vars.
 package declarations
+
+import (
+	"errors"
+)
+
+// Role is a user's role.
+type Role int
+
+// The roles; the zero value is no role.
+const (
+	// RoleReader can read.
+	RoleReader Role
+	RoleWriter // can write
+	// RoleAdmin can do anything.
+	RoleAdmin = 99
+)
+
+// The errors of NewUser.
+var (
+	ErrNoName = errors.New("no name") // the name is empty
+)
 
 // Base holds the fields every record has.
 type Base struct {

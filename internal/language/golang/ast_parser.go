@@ -683,6 +683,14 @@ func (p *ASTParser) processGenDecl(decl *ast.GenDecl) []ir.DistilledNode {
 		}
 	}
 
+	// The span of a parenthesized const or var declaration, shared by the
+	// fields of all its specs, so that the output keeps them in one group
+	var group *ir.Location
+	if decl.Lparen.IsValid() && (decl.Tok == token.CONST || decl.Tok == token.VAR) {
+		loc := p.getLocation(decl.Pos(), decl.End())
+		group = &loc
+	}
+
 	for _, spec := range decl.Specs {
 		switch s := spec.(type) {
 		case *ast.TypeSpec:
@@ -744,6 +752,7 @@ func (p *ASTParser) processGenDecl(decl *ast.GenDecl) []ir.DistilledNode {
 					Name:       name.Name,
 					Visibility: p.getVisibility(name.Name),
 					Modifiers:  []ir.Modifier{},
+					DeclGroup:  group,
 				}
 
 				// Determine if const or var

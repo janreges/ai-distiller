@@ -102,6 +102,24 @@ const (
 	confHiddenMax = 20 // CONF_HIDDEN_CONST_NOTE
 )
 
+const (
+	ConfFirst = iota // CONF_IOTA_NOTE
+	ConfSecond
+)
+
+// ConfLevel is a level.
+type ConfLevel int
+
+// CONF_GROUP_DOC
+const (
+	_ ConfLevel = iota
+	// CONF_SPEC_DOC
+	ConfLow
+	ConfHigh
+
+	// CONF_GROUP_END
+)
+
 type ConfKind int // CONF_TYPE_TRAILING
 
 func ConfQuick() int { return 1 } // CONF_FUNC_TRAILING

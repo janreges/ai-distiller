@@ -61,6 +61,51 @@ func TestGoFormatter_IndentsWithTabs(t *testing.T) {
 		"\ntype I interface {\n\tClose() error\n}\n", b.String())
 }
 
+func TestGoFormatter_DeclGroups(t *testing.T) {
+	at := func(line, col, endCol int) ir.BaseNode {
+		return ir.BaseNode{Location: ir.Location{StartLine: line, StartColumn: col, EndLine: line, EndColumn: endCol}}
+	}
+	final := []ir.Modifier{ir.ModifierFinal}
+	consts := &ir.Location{StartLine: 4, StartColumn: 1, EndLine: 10, EndColumn: 2}
+	vars := &ir.Location{StartLine: 11, StartColumn: 1, EndLine: 13, EndColumn: 2}
+	nodes := []ir.DistilledNode{
+		&ir.DistilledComment{BaseNode: at(3, 1, 10), Text: "Group doc.", Format: ir.CommentDoc},
+		&ir.DistilledComment{BaseNode: at(5, 2, 12), Text: "A doc.", Format: ir.CommentDoc},
+		&ir.DistilledComment{BaseNode: at(6, 11, 19), Text: "first", Format: ir.CommentLine},
+		&ir.DistilledField{BaseNode: at(6, 2, 10), Name: "A", Modifiers: final, DefaultValue: "iota", DeclGroup: consts},
+		&ir.DistilledField{BaseNode: at(7, 2, 3), Name: "B", Modifiers: final, DeclGroup: consts},
+		&ir.DistilledComment{BaseNode: at(9, 2, 10), Text: "the end", Format: ir.CommentLine},
+		// The next group starts right after: it closes the first
+		&ir.DistilledField{BaseNode: at(12, 2, 12), Name: "X", Type: &ir.TypeRef{Name: "int"}, DeclGroup: vars},
+		&ir.DistilledComment{BaseNode: at(15, 1, 8), Text: "after", Format: ir.CommentLine},
+		&ir.DistilledField{BaseNode: at(16, 1, 14), Name: "Lone", Modifiers: final, DefaultValue: "1"},
+	}
+	var b strings.Builder
+	f := NewGoFormatter()
+	require.NoError(t, f.(SiblingFormatter).FormatNodes(&b, nodes, 0))
+	// The group's doc above "const (", the comments inside it in place,
+	// one line each; a const or var outside a group on its own
+	assert.Equal(t, "\n// Group doc.\nconst (\n\t// A doc.\n\tA = iota // first\n\tB\n\t// the end\n)\n"+
+		"\nvar (\n\tX int\n)\n"+
+		"\n// after\nconst Lone = 1\n", b.String())
+
+	// The last group of the file is closed at its end
+	b.Reset()
+	require.NoError(t, f.(SiblingFormatter).FormatNodes(&b, nodes[3:5], 0))
+	assert.Equal(t, "\nconst (\n\tA = iota\n\tB\n)\n", b.String())
+
+	// The group's doc sits on "const (" even when a comment set off by
+	// blank lines inside the group comes before the first const
+	group := &ir.Location{StartLine: 4, StartColumn: 1, EndLine: 9, EndColumn: 2}
+	b.Reset()
+	require.NoError(t, f.(SiblingFormatter).FormatNodes(&b, []ir.DistilledNode{
+		&ir.DistilledComment{BaseNode: at(3, 1, 10), Text: "Group doc.", Format: ir.CommentDoc},
+		&ir.DistilledComment{BaseNode: at(6, 2, 10), Text: "Section.", Format: ir.CommentLine},
+		&ir.DistilledField{BaseNode: at(8, 2, 7), Name: "K", Modifiers: final, DefaultValue: "1", DeclGroup: group},
+	}, 0))
+	assert.Equal(t, "\n// Group doc.\nconst (\n\t// Section.\n\tK = 1\n)\n", b.String())
+}
+
 func TestGoFormatter_StructTags(t *testing.T) {
 	var b strings.Builder
 	file := goTaggedStructFile()

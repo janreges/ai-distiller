@@ -63,6 +63,19 @@
 
 - The package clause is a `DistilledPackage` without children; the stripper
   keeps a childless package node.
+- A const or var is a top-level `DistilledField`, one per name (`const` has
+  the modifier `final`). In a parenthesized declaration (`const ( ... )`,
+  `var ( ... )`) every field of it carries the declaration's span, from the
+  keyword to `)`, in `DeclGroup`; the text prints them in one block. A struct
+  field's tag is in `Tag`, as written.
+- After stripping, the Go processor mends two things the stripper loses with
+  a hidden spec of a group: a const that repeats a removed spec's expression
+  (no type, no value) takes that spec's type, as go doc does
+  (`internal/language/golang/processor.go#keepConstTypes`: `_ Kind = iota`
+  hidden, `KindA` gets `Kind`), and the group's doc, which the stripper drops
+  with a removed first spec, goes back before the first node of the group
+  left, unless `--docstrings=0`
+  (`internal/language/golang/processor.go#keepGroupDocs`).
 - `Implementation` is the function body copied verbatim from the source,
   braces included (`{ ... }`), comments inside it included.
 - Comments: the doc comments of functions and types are `doc`. The package doc
@@ -82,7 +95,10 @@
   - the comment at the end of a const, var or type spec's line goes the same
     way right before the spec's (last) node
     (`internal/language/golang/ast_parser.go#ASTParser.processGenDecl`); a
-    const or var spans from its name to the end of its spec;
+    const or var spans from its name to the end of its spec. A group's doc
+    (above `const (`) comes first, then each spec's doc right before it; the
+    text tells them apart by `DeclGroup`: a comment inside the span prints in
+    the block;
   - an import declaration's comments come with its imports
     (`internal/language/golang/ast_parser.go#ASTParser.importNodes`): its
     doc (the group ending on the line directly above `import`, marked

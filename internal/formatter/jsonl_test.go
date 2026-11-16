@@ -589,3 +589,32 @@ func TestJSONLFormatter_StructTag(t *testing.T) {
 	}
 	assert.Equal(t, map[string]interface{}{"Name": "`json:\"name,omitempty\"`", "Age": nil, "Base": "`json:\"base\"`"}, tags)
 }
+
+// goDeclGroupFile has a const group of two (from line 3) and a lone const.
+func goDeclGroupFile() *ir.DistilledFile {
+	group := &ir.Location{StartLine: 3, StartColumn: 1, EndLine: 6, EndColumn: 2}
+	final := []ir.Modifier{ir.ModifierFinal}
+	return &ir.DistilledFile{
+		Path:     "consts.go",
+		Language: "go",
+		Children: []ir.DistilledNode{
+			&ir.DistilledField{Name: "A", Visibility: ir.VisibilityPublic, Modifiers: final, DefaultValue: "iota", DeclGroup: group},
+			&ir.DistilledField{Name: "B", Visibility: ir.VisibilityPublic, Modifiers: final, DeclGroup: group},
+			&ir.DistilledField{Name: "Lone", Visibility: ir.VisibilityPublic, Modifiers: final, DefaultValue: "1"},
+		},
+	}
+}
+
+func TestJSONLFormatter_DeclGroup(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewJSONLFormatter(Options{}).Format(&buf, goDeclGroupFile()))
+
+	groups := map[string]interface{}{}
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n")[1:] {
+		var obj map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(line), &obj))
+		groups[obj["name"].(string)] = obj["decl_group"]
+	}
+	// The line of the group's keyword names the group
+	assert.Equal(t, map[string]interface{}{"A": float64(3), "B": float64(3), "Lone": nil}, groups)
+}

@@ -544,3 +544,13 @@ func TestXMLFormatter_StructTag(t *testing.T) {
 	assert.Contains(t, out, "<field name=\"Name\" visibility=\"public\" type=\"string\" tag=\"`json:&#34;name,omitempty&#34;`\"/>")
 	assert.Contains(t, out, `<field name="Age" visibility="public" type="int"/>`)
 }
+
+func TestXMLFormatter_DeclGroup(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goDeclGroupFile()))
+
+	out := buf.String()
+	assert.Contains(t, out, `<field name="A" visibility="public" modifiers="final" default="iota" decl_group="3"/>`)
+	assert.Contains(t, out, `<field name="B" visibility="public" modifiers="final" decl_group="3"/>`)
+	assert.Contains(t, out, `<field name="Lone" visibility="public" modifiers="final" default="1"/>`)
+}

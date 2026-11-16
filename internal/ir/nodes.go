@@ -321,6 +321,10 @@ type DistilledField struct {
 	// Tag is a Go struct field's tag as written, quotes included
 	// (`json:"name,omitempty"`).
 	Tag string `json:"tag,omitempty"`
+	// DeclGroup is the span of the parenthesized Go declaration the field
+	// is declared in (const ( ... ) or var ( ... ), from the keyword to the
+	// ")"); every field of the group shares it. Nil outside a group.
+	DeclGroup *Location `json:"decl_group,omitempty"`
 	// Property-specific fields (mainly for C#)
 	IsProperty       bool        `json:"is_property,omitempty"`
 	HasGetter        bool        `json:"has_getter,omitempty"`

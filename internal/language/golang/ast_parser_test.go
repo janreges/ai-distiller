@@ -79,6 +79,42 @@ func TestASTParser_StructTags(t *testing.T) {
 	}, tags)
 }
 
+func TestASTParser_DeclGroup(t *testing.T) {
+	src := "package p\n\n" +
+		"const (\n" + // line 3
+		"\tA = iota // first\n" +
+		"\tB\n" +
+		")\n" + // line 6
+		"\n" +
+		"const Lone = 1\n" +
+		"\n" +
+		"var (X, y = 1, 2)\n" + // line 10
+		"\n" +
+		"type (\n" +
+		"\tT int\n" +
+		")\n"
+	file, err := NewASTParser().ProcessSource(context.Background(), []byte(src), "p.go")
+	require.NoError(t, err)
+	groups := map[string]*ir.Location{}
+	for _, node := range file.Children {
+		if f, ok := node.(*ir.DistilledField); ok {
+			groups[f.Name] = f.DeclGroup
+		}
+	}
+	require.Len(t, groups, 5)
+	// Every field of a parenthesized const or var shares the span of its
+	// declaration, from the keyword to ")"
+	require.NotNil(t, groups["A"])
+	assert.Equal(t, 3, groups["A"].StartLine)
+	assert.Equal(t, 1, groups["A"].StartColumn)
+	assert.Equal(t, 6, groups["A"].EndLine)
+	assert.Equal(t, *groups["A"], *groups["B"])
+	assert.Nil(t, groups["Lone"])
+	require.NotNil(t, groups["X"])
+	assert.Equal(t, 10, groups["X"].StartLine)
+	assert.Equal(t, *groups["X"], *groups["y"])
+}
+
 func TestASTParser_InterfaceEmbeddedElements(t *testing.T) {
 	src := "package p\n\n" +
 		"type Two interface {\n\tio.Reader\n\tio.Closer\n\tExtra() int\n}\n\n" +

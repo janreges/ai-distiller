@@ -258,6 +258,9 @@ func (f *XMLFormatter) formatNode(w io.Writer, node ir.DistilledNode, depth int)
 		if n.Tag != "" {
 			f.writeAttr(w, "tag", n.Tag)
 		}
+		if n.DeclGroup != nil {
+			f.writeAttr(w, "decl_group", fmt.Sprint(n.DeclGroup.StartLine))
+		}
 		f.writeNodeAttrs(w, n)
 		if n.Implementation != "" && !f.options.Compact {
 			fmt.Fprintln(w, ">")

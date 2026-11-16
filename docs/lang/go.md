@@ -27,6 +27,7 @@ The Go distiller focuses on extracting the essential structure that helps AI und
 5. **Function Bodies**: With `--implementation=1`, bodies are printed verbatim from the source, comments inside them included
 6. **Tab Indentation**: The output indents with tabs, as gofmt does: bodies keep their source tabs, and struct fields, interface methods and imports are indented one tab per level
 7. **Struct Tags**: A struct field prints with its tag as written (``Name string `json:"name,omitempty"` ``); jsonl, json-structured and xml carry it as `tag`
+8. **Grouped Declarations**: A `const ( ... )` or `var ( ... )` block prints as a block, one const or var per line, with its comments in place and its doc above it; a const that repeats the expression before it (`B` after `A = iota`) prints inside the block, never as a `const B` of its own. When a hidden spec is the one a const repeats (`_ Kind = iota`), the const shows that spec's type, as go doc does (`KindA Kind`). jsonl, json-structured and xml mark each const or var of a block with `decl_group`, the line of the block's keyword
 
 ## Text Format Output
 
@@ -185,11 +186,12 @@ package basic
 const Pi = 3.14159
 
 // var block for multiple declarations.
-// IsEnabled controls a feature. Doc comments for vars are important.
-var IsEnabled = true
-
-// UserCount is a package-level counter.
-var UserCount int64 = 100
+var (
+	// IsEnabled controls a feature. Doc comments for vars are important.
+	IsEnabled = true
+	// UserCount is a package-level counter.
+	UserCount int64 = 100
+)
 
 // Add sums two integers. A trivial function.
 // It tests basic function declaration and parameter parsing.
@@ -213,11 +215,12 @@ import (
 const Pi = 3.14159
 
 // var block for multiple declarations.
-// IsEnabled controls a feature. Doc comments for vars are important.
-var IsEnabled = true
-
-// UserCount is a package-level counter.
-var UserCount int64 = 100
+var (
+	// IsEnabled controls a feature. Doc comments for vars are important.
+	IsEnabled = true
+	// UserCount is a package-level counter.
+	UserCount int64 = 100
+)
 
 // Add sums two integers. A trivial function.
 // It tests basic function declaration and parameter parsing.

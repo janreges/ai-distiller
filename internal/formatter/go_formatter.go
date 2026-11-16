@@ -14,11 +14,15 @@ type GoFormatter struct {
 	BaseLanguageFormatter
 	// inImports is true while the "import (" block is open
 	inImports bool
+	// group is the span of the const or var group that is open, nil when
+	// none is (DistilledField.DeclGroup)
+	group *ir.Location
 }
 
 // Reset resets the formatter state for a new file
 func (f *GoFormatter) Reset() {
 	f.inImports = false
+	f.group = nil
 }
 
 // NewGoFormatter creates a new Go formatter
@@ -47,6 +51,10 @@ func goIndent(n int) string {
 //     goes in the import block, indented, so that the import filter drops it
 //     with its import, as does one written after the last import of a block
 //     (importBlockEnd); any other node closes the block;
+//   - the consts or vars of one parenthesized declaration (DeclGroup) print
+//     in one "const (" or "var (" block, one line each, with the comments
+//     written inside the declaration between them, indented, in place
+//     (groupOf); any other node closes the block;
 //   - the comments that sit on a declaration or on the import block
 //     (sitsOn: a doc) are held until it is written, and the blank line that
 //     sets it off from the node before, or that sets the first of them off
@@ -98,6 +106,33 @@ func (f *GoFormatter) FormatNodes(w io.Writer, nodes []ir.DistilledNode, indent 
 			}
 			f.inImports = true
 		}
+		group := f.groupOf(nodes, i)
+		if f.group != nil && !sameGroup(f.group, group) {
+			if err := write(goIndent(indent) + ")\n"); err != nil {
+				return err
+			}
+			f.group = nil
+		}
+		if group != nil {
+			// A line of the group; the comments held above it go above
+			// "const (", set off from the node before by a blank line
+			if f.group == nil {
+				if err := write("\n" + goIndent(indent) + groupKeyword(nodes, i) + " (\n"); err != nil {
+					return err
+				}
+				f.group = group
+			}
+			var b strings.Builder
+			if err := f.formatWithComments(&b, node, indent+1, trailing, inner); err != nil {
+				return err
+			}
+			trailing, inner = nil, nil
+			if err := write(b.String()); err != nil {
+				return err
+			}
+			prev = node
+			continue
+		}
 		nodeIndent := indent
 		if inBlock {
 			nodeIndent++
@@ -132,13 +167,64 @@ func (f *GoFormatter) FormatNodes(w io.Writer, nodes []ir.DistilledNode, indent 
 		}
 		prev = node
 	}
-	if f.inImports {
+	if f.inImports || f.group != nil {
 		if err := write(goIndent(indent) + ")\n"); err != nil {
 			return err
 		}
-		f.inImports = false
+		f.inImports, f.group = false, nil
 	}
 	return write("")
+}
+
+// groupOf returns the span of the const or var group that nodes[i] prints
+// in, or nil: a field's DeclGroup; for a comment written inside a group's
+// span, after its keyword and before its ")", the open group or the group of
+// the field after it (the doc of a group's first spec goes in the group,
+// the group's own doc above it). A comment of a group none of whose fields
+// is left prints outside.
+func (f *GoFormatter) groupOf(nodes []ir.DistilledNode, i int) *ir.Location {
+	switch n := nodes[i].(type) {
+	case *ir.DistilledField:
+		return n.DeclGroup
+	case *ir.DistilledComment:
+		if f.group != nil && withinGroup(n.Location, f.group) {
+			return f.group
+		}
+		if next, ok := nextNonComment(nodes, i).(*ir.DistilledField); ok && next.DeclGroup != nil &&
+			withinGroup(n.Location, next.DeclGroup) {
+			return next.DeclGroup
+		}
+	}
+	return nil
+}
+
+// withinGroup reports whether at starts inside group, after its first
+// position and before its last line's end.
+func withinGroup(at ir.Location, group *ir.Location) bool {
+	if at.StartLine <= 0 {
+		return false
+	}
+	afterStart := at.StartLine > group.StartLine || at.StartLine == group.StartLine && at.StartColumn > group.StartColumn
+	beforeEnd := at.StartLine < group.EndLine || at.StartLine == group.EndLine && at.StartColumn < group.EndColumn
+	return afterStart && beforeEnd
+}
+
+// sameGroup reports whether a and b are the span of one group.
+func sameGroup(a, b *ir.Location) bool {
+	return a != nil && b != nil && a.StartLine == b.StartLine && a.StartColumn == b.StartColumn
+}
+
+// groupKeyword returns the keyword of the group nodes[i] opens, that of the
+// field it is or comes before: const for a const, var for a var.
+func groupKeyword(nodes []ir.DistilledNode, i int) string {
+	field, ok := nodes[i].(*ir.DistilledField)
+	if !ok {
+		field, ok = nextNonComment(nodes, i).(*ir.DistilledField)
+	}
+	if ok && slices.Contains(field.Modifiers, ir.ModifierFinal) {
+		return "const"
+	}
+	return "var"
 }
 
 // sitsOn reports whether the comment nodes[i] sits on the node after the
@@ -146,8 +232,9 @@ func (f *GoFormatter) FormatNodes(w io.Writer, nodes []ir.DistilledNode, indent 
 // doc (ImportDoc; a free comment before the imports, such as a file header,
 // does not), or on a declaration (the package clause included) as one of
 // the comments right above it, each a doc comment or ending on the line above
-// the next one. The comment at the end of the declaration's line and those
-// inside it are skipped.
+// the next one, or above "const (" for a const or var of a group. The
+// comment at the end of the declaration's line and those inside it, or
+// inside its group, are skipped.
 func sitsOn(nodes []ir.DistilledNode, i int) bool {
 	j := i + 1
 	for j < len(nodes) && nodes[j].GetNodeKind() == ir.KindComment {
@@ -167,12 +254,19 @@ func sitsOn(nodes []ir.DistilledNode, i int) bool {
 	}
 	decl := nodes[j]
 	below := decl.GetLocation().StartLine
+	// A const or var of a group: the comments above sit on its "const ("
+	// line, those inside the group print in it
+	var group *ir.Location
+	if field, ok := decl.(*ir.DistilledField); ok && field.DeclGroup != nil {
+		group = field.DeclGroup
+		below = group.StartLine
+	}
 	for k := j - 1; k >= i; k-- {
 		c, ok := nodes[k].(*ir.DistilledComment)
 		if !ok {
 			return false
 		}
-		if endsLineOf(c, decl) || inside(c, decl) {
+		if endsLineOf(c, decl) || inside(c, decl) || group != nil && withinGroup(c.Location, group) {
 			continue
 		}
 		loc := c.Location
@@ -412,41 +506,31 @@ func (f *GoFormatter) formatComment(w io.Writer, comment *ir.DistilledComment, i
 	return nil
 }
 
+// formatField writes a const or var: in an open group (FormatNodes) as a
+// line of the group, Name [Type] [= Value], which a const without a value
+// repeats the expression of the spec before; else as a declaration of its
+// own, set off by a blank line at the top level. Its comments are nodes of
+// their own.
 func (f *GoFormatter) formatField(w io.Writer, field *ir.DistilledField, indent string) error {
-	// Field comments are handled separately
-
-	// Add blank line before top-level const/var
+	line := field.Name
+	if field.Type != nil && field.Type.Name != "" {
+		line += " " + field.Type.Name
+	}
+	if field.DefaultValue != "" {
+		line += " = " + field.DefaultValue
+	}
+	if f.group != nil {
+		fmt.Fprintf(w, "%s%s\n", indent, line)
+		return nil
+	}
 	if indent == "" {
 		fmt.Fprintln(w)
 	}
-
-	// Determine if this is a const or var
-	isConst := false
-	for _, mod := range field.Modifiers {
-		if mod == ir.ModifierFinal {
-			isConst = true
-			break
-		}
+	keyword := "var"
+	if slices.Contains(field.Modifiers, ir.ModifierFinal) {
+		keyword = "const"
 	}
-
-	// Format the declaration
-	if isConst {
-		fmt.Fprintf(w, "%sconst %s", indent, field.Name)
-	} else {
-		fmt.Fprintf(w, "%svar %s", indent, field.Name)
-	}
-
-	// Add type if specified
-	if field.Type != nil && field.Type.Name != "" {
-		fmt.Fprintf(w, " %s", field.Type.Name)
-	}
-
-	// Add value if specified
-	if field.DefaultValue != "" {
-		fmt.Fprintf(w, " = %s", field.DefaultValue)
-	}
-
-	fmt.Fprintln(w)
+	fmt.Fprintf(w, "%s%s %s\n", indent, keyword, line)
 	return nil
 }
 

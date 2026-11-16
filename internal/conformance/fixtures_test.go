@@ -267,8 +267,18 @@ var fixtures = []fixture{
 		check{Cap: "body-comment-printed-once", Flags: []string{"--comments=1", "--implementation=1"},
 			Once: []string{"\t// CONF_BODY_NOTE\n"}, NotContains: []string{"CONF_HIDDEN_BODY_NOTE"}},
 		check{Cap: "spec-comments-on-their-line", Flags: []string{"--comments=1"},
-			Contains:    []string{"const ConfLimit = 10 // CONF_CONST_TRAILING\n", "type ConfKind int // CONF_TYPE_TRAILING\n"},
+			Contains:    []string{"const (\n\tConfLimit = 10 // CONF_CONST_TRAILING\n)\n", "type ConfKind int // CONF_TYPE_TRAILING\n"},
 			NotContains: []string{"CONF_HIDDEN_CONST_NOTE"}},
+		// A const ( ... ) or var ( ... ) block prints as a block, a const
+		// that repeats the spec before it inside it, never on its own.
+		check{Cap: "const-group", Contains: []string{"\nconst (\n\tConfFirst = iota\n\tConfSecond\n)\n"},
+			NotContains: []string{"const ConfSecond", "const ConfFirst"}},
+		check{Cap: "const-group-comments-in-place", Flags: []string{"--comments=1", "--internal=1"}, Contains: []string{
+			"\nconst (\n\tConfFirst = iota // CONF_IOTA_NOTE\n\tConfSecond\n)\n",
+			"\n// CONF_GROUP_DOC\nconst (\n\t_ ConfLevel = iota\n\t// CONF_SPEC_DOC\n\tConfLow\n\tConfHigh\n\t// CONF_GROUP_END\n)\n"}},
+		// A const that repeats a hidden spec takes its type, as in go doc.
+		check{Cap: "const-group-hidden-spec-type", Contains: []string{"const (\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel\n\tConfHigh\n)\n"}},
+		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"}},
 		check{Cap: "spec-comments-hidden-by-default", NotContains: []string{"CONF_CONST_TRAILING", "CONF_TYPE_TRAILING"}},
 		// One blank line between declarations, a method's included, above
 		// the doc; none between a doc and its declaration.

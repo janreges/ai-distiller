@@ -1,8 +1,34 @@
-// Package declarations holds unexported names next to exported ones, and
-// struct tags.
+// Package declarations holds unexported names next to exported ones, struct
+// tags, and grouped consts and vars.
 package declarations
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
+
+// Role is a user's role.
+type Role int
+
+// The roles; the zero value is no role.
+const (
+	_ Role = iota
+	// RoleReader can read.
+	RoleReader
+	RoleWriter // can write
+	roleRoot
+
+	// RoleAdmin can do anything.
+	RoleAdmin = 99
+)
+
+// The errors of NewUser.
+var (
+	ErrNoName = errors.New("no name") // the name is empty
+	errClosed = errors.New("closed")
+)
+
+const defaultRole = RoleReader
 
 // Base holds the fields every record has.
 type Base struct {
