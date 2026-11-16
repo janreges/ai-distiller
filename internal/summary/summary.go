@@ -26,7 +26,7 @@ func GetFormatter(opts Options) Formatter {
 		return NewCIFormatter()
 	case "bar", "visual-progress-bar":
 		formatter := NewBarFormatter()
-		formatter.NoColor = opts.NoColor
+		formatter.NoColor = opts.NoColor || os.Getenv("NO_COLOR") != ""
 		formatter.NoEmoji = opts.NoEmoji
 		return formatter
 	case "ticker", "stock-ticker":

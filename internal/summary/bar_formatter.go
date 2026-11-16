@@ -7,10 +7,13 @@ import (
 	"strings"
 
 	"github.com/dustin/go-humanize"
+	"github.com/mattn/go-isatty"
 	"golang.org/x/term"
 )
 
-// BarFormatter formats summaries with visual progress bars for TTY environments
+// BarFormatter formats summaries with visual progress bars for TTY
+// environments. The bar is coloured only when NoColor is false and the writer
+// is a terminal.
 type BarFormatter struct {
 	NoColor bool
 	NoEmoji bool
@@ -43,7 +46,7 @@ func (f *BarFormatter) Format(w io.Writer, stats Stats) error {
 		emoji = getEmoji(ratio) + " "
 	}
 
-	bar := f.buildColoredProgressBar(ratio, barWidth)
+	bar := f.buildColoredProgressBar(ratio, barWidth, !f.NoColor && isTerminal(w))
 
 	// Determine what was processed
 	subject := "Distilled"
@@ -109,8 +112,18 @@ func min(a, b int) int {
 	return b
 }
 
-// buildColoredProgressBar creates a visual progress bar with colors
-func (f *BarFormatter) buildColoredProgressBar(ratio float64, width int) string {
+// isTerminal reports whether w is a terminal. Only a terminal shows ANSI
+// colour codes as colours; a pipe, a file or a buffer would keep them as
+// text (an MCP client gets "\u001b[31m").
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && (isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd()))
+}
+
+// buildColoredProgressBar creates a visual progress bar: green and red dots
+// when colour is true, else solid blocks for the saved part and dots for the
+// rest, without any colour code.
+func (f *BarFormatter) buildColoredProgressBar(ratio float64, width int, colour bool) string {
 	if width <= 0 {
 		width = 15
 	}
@@ -128,8 +141,8 @@ func (f *BarFormatter) buildColoredProgressBar(ratio float64, width int) string 
 	red := "\033[31m"   // Red for remaining portion
 	reset := "\033[0m"  // Reset color
 
-	// If colors are disabled, use solid blocks for saved and dots for remaining
-	if f.NoColor {
+	// Without colour, use solid blocks for saved and dots for remaining
+	if !colour {
 		return strings.Repeat("█", filled) + strings.Repeat("░", width-filled)
 	}
 

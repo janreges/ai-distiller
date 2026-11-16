@@ -720,7 +720,7 @@ AI actions generate pre-configured prompts combined with distilled code that AI 
 
 | Type | Description | Example Output |
 |------|-------------|----------------|
-| `visual-progress-bar` | Default. Shows compression progress bar with colors | `🚀 Distilled 241 files [░░░░░░░░░░░░░░░] 93% (2.4 MB → 166 kB) in 163ms 💰 ~570k tokens saved (~42k remaining)` |
+| `visual-progress-bar` | Default. Shows compression progress bar, coloured in a terminal unless `NO_COLOR` is set | `🚀 Distilled 241 files [░░░░░░░░░░░░░░░] 93% (2.4 MB → 166 kB) in 163ms 💰 ~570k tokens saved (~42k remaining)` |
 | `stock-ticker` | Compact stock market style | `📊 AID 93.2% ▲ │ SIZE: 2.4 MB→166 kB │ TIME: 161ms │ EST: ~570k tokens saved` |
 | `speedometer-dashboard` | Multi-line dashboard with detailed metrics | Speed, saved percentage and sizes, and tokens saved in a box |
 | `minimalist-sparkline` | Single line with all essential info | `✨ Distilled in 160ms. 📦 2.4 MB → 166 kB (93.2% saved). 🎟️ Tokens: ~611k → ~42k.` |
