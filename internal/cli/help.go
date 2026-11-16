@@ -170,7 +170,7 @@ NAME
     aid - AI Distiller: Extract essential code structure for LLMs
 
 SYNOPSIS
-    aid [OPTIONS] <path>
+    aid [OPTIONS] <path>...
 
 DESCRIPTION
     AI Distiller transforms source code into optimized formats for Large Language Models.
