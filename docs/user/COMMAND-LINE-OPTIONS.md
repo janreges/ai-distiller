@@ -6,7 +6,7 @@ AI Distiller transforms source code into optimized formats for Large Language Mo
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `<path>` | none | Source file or directory to distill. With no path and nothing piped in, `aid` prints the help; with no path and piped stdin it distills stdin. `-` reads stdin explicitly (and waits for it). Pass `.git` for git history mode. A path argument takes precedence over piped stdin. |
+| `<path>...` | none | Source files or directories to distill, one or more (see [Several paths](#several-paths)). With no path and nothing piped in, `aid` prints the help; with no path and piped stdin it distills stdin. `-` reads stdin explicitly (and waits for it) and cannot be combined with another path. Pass `.git` for git history mode. A path argument takes precedence over piped stdin. |
 | `-o, --output FILE` | none | Output file (default: `.aid/aid.<name>[.<options>].<ext>` in the project root); AI actions always write to `--ai-output` and reject `-o` |
 | `--stdout` | `false` | Print to stdout; no file is written unless `-o` is also given; AI actions always write to `--ai-output` and reject `-o` |
 | `--format FORMAT` | `text` | Output format: `text`, `md`, `jsonl`, `json-structured`, `xml` |
@@ -30,6 +30,20 @@ AI Distiller transforms source code into optimized formats for Large Language Mo
 | `aid PATH --ai-action ACTION` | the `--ai-output` path (default: under `.aid/` in the project root for a prompt action, under `./.aid/` in the current directory for a flow action, see below) | status lines; with `--stdout` a prompt action prints its prompt instead |
 
 AI actions always write to `--ai-output` and reject `-o`: `aid PATH --ai-action ACTION -o FILE` exits 1. `--stdout` does not stop an AI action from writing its file.
+
+### Several paths
+
+`aid a.go src/ b.go` is one run with one output and one summary:
+
+- Each path is distilled as a run on it alone distils it: a directory through its walk (its own `.aidignore`, `--include`/`--exclude` relative to it), a file whatever the selection rules say.
+- The files follow in argument order; within a directory, in its walk order.
+- A file that an earlier path already selected (the same file after resolving symlinks) is not printed again: `aid a.go a.go` and `aid src/ src/a.go` print each file once, where it first appears.
+- Relative paths in the output start from the deepest directory that holds every path, a file counting as its directory. For one path that is the directory or the file's directory, as always; `aid cmd/main.go internal/api` prints `cmd/main.go` and `internal/api/...`. An absolute path argument makes the paths absolute unless `--file-path-type` is given.
+- A named file that cannot be distilled (no language processor, a Go file that does not parse) fails the run, as it does alone.
+- Without `--stdout` and `-o`, the file is `.aid/aid.<name of the first path>+<N-1>-more[.<options>].<ext>`, N being the number of paths: `aid a.go src/ b.go` writes `.aid/aid.a.go+2-more.txt`.
+- `--dependency-aware` follows the imports of every path, each inside the boundary of that path, and prints every file once.
+- With `AID_CONFINE_ROOT` set, every path is checked.
+- `-` (stdin), a `.git` path (git mode) and `--ai-action` take exactly one path; with more, `aid` exits 1 and says so.
 
 ## Visibility
 
@@ -321,7 +335,7 @@ aid ./large-project -w 1            # Single-threaded processing
 | Code | Meaning |
 |------|---------|
 | 0 | Success. Source that does not parse does not fail the run; its output may be empty. The exception is Go: see `1`. |
-| 1 | Any error: nonexistent path, a single Go file or Go stdin that does not parse (in a directory run such a file is skipped with a `Warning: failed to process` line on stderr and the run goes on), a file no language processor handles, unknown flag or more than one path, `--format` not in the list, a visibility or content flag (`--public`, `--protected`, `--internal`, `--private`, `--comments`, `--docstrings`, `--implementation`, `--imports`, `--annotations`) that is not `0`/`1` (or `true`/`false`), non-numeric `-w`, `--include-only` together with `--exclude-items`, unknown `--ai-action`, `--ai-output` outside the project, `-o` with `--ai-action`, stdin whose language is not detected, an unknown `--lang` on stdin, empty stdin without `--lang` |
+| 1 | Any error: nonexistent path, a single Go file or Go stdin that does not parse (in a directory run such a file is skipped with a `Warning: failed to process` line on stderr and the run goes on), a file no language processor handles, unknown flag, `-`, a `.git` path or `--ai-action` together with more than one path, `--format` not in the list, a visibility or content flag (`--public`, `--protected`, `--internal`, `--private`, `--comments`, `--docstrings`, `--implementation`, `--imports`, `--annotations`) that is not `0`/`1` (or `true`/`false`), non-numeric `-w`, `--include-only` together with `--exclude-items`, unknown `--ai-action`, `--ai-output` outside the project, `-o` with `--ai-action`, stdin whose language is not detected, an unknown `--lang` on stdin, empty stdin without `--lang` |
 
 These invalid values do not fail; `aid` exits 0 with a fallback:
 

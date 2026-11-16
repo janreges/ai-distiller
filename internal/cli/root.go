@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -100,9 +101,9 @@ var (
 
 // rootCmd represents the base command
 var rootCmd = &cobra.Command{
-	Use:   "aid [path]",
+	Use:   "aid [path...]",
 	Short: "AI Distiller - Extract essential code structure for LLMs",
-	Args:  cobra.MaximumNArgs(1),
+	Args:  cobra.ArbitraryArgs,
 	RunE:  runDistiller,
 }
 
@@ -131,12 +132,13 @@ func Execute() error {
 		// Show helpful usage for common errors
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Usage:")
-		fmt.Fprintln(os.Stderr, "  aid [path] [flags]")
+		fmt.Fprintln(os.Stderr, "  aid [path...] [flags]")
 		fmt.Fprintln(os.Stderr)
 		fmt.Fprintln(os.Stderr, "Examples:")
 		fmt.Fprintln(os.Stderr, "  aid .                  # Process current directory")
 		fmt.Fprintln(os.Stderr, "  aid src/               # Process src directory")
 		fmt.Fprintln(os.Stderr, "  aid main.py            # Process single file")
+		fmt.Fprintln(os.Stderr, "  aid main.py lib/       # Process several paths as one output")
 		fmt.Fprintln(os.Stderr, "  aid --help             # Show full help")
 		fmt.Fprintln(os.Stderr, "  aid --help-extended    # Show extended documentation")
 		fmt.Fprintln(os.Stderr)
@@ -315,7 +317,7 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 	stdinAvailable := false
 	switch {
 	case len(args) > 0:
-		stdinAvailable = args[0] == "-"
+		stdinAvailable = slices.Contains(args, "-")
 	default:
 		if stat, err := os.Stdin.Stat(); err == nil && (stat.Mode()&os.ModeCharDevice) == 0 {
 			stdinAvailable = true
@@ -324,6 +326,9 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 
 	// Handle stdin input
 	if stdinAvailable {
+		if len(args) > 1 {
+			return fmt.Errorf(`"-" reads stdin and cannot be combined with other paths (got %d paths)`, len(args))
+		}
 		return processStdinWithContext(ctx)
 	}
 
@@ -332,25 +337,32 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 		return cmd.Help()
 	}
 
-	// Handle file/directory input
-	inputPath := args[0]
-
-	// Resolve absolute path
-	absPath, err := filepath.Abs(inputPath)
-	if err != nil {
-		return fmt.Errorf("failed to resolve path: %w", err)
+	// Handle file/directory input: every path must exist. Several paths are
+	// one run; the first names the default output file.
+	absPaths := make([]string, len(args))
+	for i, arg := range args {
+		abs, err := filepath.Abs(arg)
+		if err != nil {
+			return fmt.Errorf("failed to resolve path: %w", err)
+		}
+		if _, err := os.Stat(abs); err != nil {
+			return fmt.Errorf("path does not exist: %s", arg)
+		}
+		absPaths[i] = abs
 	}
+	absPath := absPaths[0]
 
-	// Check if path exists
-	if _, err := os.Stat(absPath); err != nil {
-		return fmt.Errorf("path does not exist: %s", inputPath)
-	}
-
-	// Check if the path is a .git directory
-	if filepath.Base(absPath) == ".git" {
+	// Check if a path is a .git directory
+	for _, abs := range absPaths {
+		if filepath.Base(abs) != ".git" {
+			continue
+		}
+		if len(args) > 1 {
+			return fmt.Errorf("a .git path starts git mode, which takes exactly one path (got %d paths)", len(args))
+		}
 		// For git mode, default to stdout unless output file is explicitly specified
 		// This is different from regular mode where we auto-generate filenames
-		return handleGitMode(ctx, absPath)
+		return handleGitMode(ctx, abs)
 	}
 
 	if dependencyAware && maxDepth < 1 {
@@ -369,12 +381,15 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 		if outputFile != "" {
 			return fmt.Errorf("-o/--output does not apply to --ai-action; use --ai-output to choose where the action writes")
 		}
+		if len(args) > 1 {
+			return fmt.Errorf("--ai-action takes exactly one path (got %d paths); pass the directory that holds them, narrowed with --include", len(args))
+		}
 		return handleAIAction(ctx, absPath)
 	}
 
 	// Generate output filename if not specified and not using stdout
 	if outputFile == "" && !outputToStdout {
-		outputFile = generateOutputFilename(absPath, stripOptions, outputFormat)
+		outputFile = generateOutputFilename(absPaths, stripOptions, outputFormat)
 	}
 
 	// Validate output format
@@ -384,7 +399,7 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 	}
 
 	// Log configuration using debugger
-	dbg.Logf(debug.LevelBasic, "Input: %s", absPath)
+	dbg.Logf(debug.LevelBasic, "Input: %s", strings.Join(absPaths, ", "))
 	dbg.Logf(debug.LevelBasic, "Output: %s", outputFile)
 	dbg.Logf(debug.LevelBasic, "Format: %s", outputFormat)
 
@@ -425,13 +440,19 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 		dbg.Logf(debug.LevelBasic, "Using %d parallel workers (%d CPU cores available)", actualWorkers, runtime.NumCPU())
 	}
 
-	// Set base path information
-	procOpts.BasePath = inputPath
+	// Set base path information: relative output paths start from the
+	// deepest directory that holds every path (a file counts as its
+	// directory), which for one path is the path or the file's directory.
+	basePath, err := processor.BaseDir(absPaths)
+	if err != nil {
+		return err
+	}
+	procOpts.BasePath = basePath
 	procOpts.FilePathType = filePathType
 	procOpts.RelativePathPrefix = relativePathPrefix
 
-	// If user provided absolute path and didn't specify file-path-type, default to absolute
-	if filepath.IsAbs(inputPath) && !cmd.Flags().Changed("file-path-type") {
+	// If user provided an absolute path and didn't specify file-path-type, default to absolute
+	if slices.ContainsFunc(args, filepath.IsAbs) && !cmd.Flags().Changed("file-path-type") {
 		procOpts.FilePathType = "absolute"
 	}
 
@@ -442,12 +463,12 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 	var result ir.DistilledNode
 	if procOpts.SymbolResolution {
 		var stats processor.DependencyStats
-		result, stats, err = proc.ProcessWithDependencies(absPath, procOpts)
+		result, stats, err = proc.ProcessWithDependencies(absPaths, procOpts)
 		if err == nil && stats.Followed == 0 {
-			printNothingFollowedNote(absPath, inputPath, stats)
+			printNothingFollowedNote(args, absPaths, stats)
 		}
 	} else {
-		result, err = proc.ProcessPath(absPath, procOpts)
+		result, err = proc.ProcessPaths(absPaths, procOpts)
 	}
 	if err != nil {
 		return fmt.Errorf("failed to process: %w", err)
@@ -633,7 +654,7 @@ const maxNotedSkips = 3
 // imported files it skipped because they lie outside the boundary or are
 // excluded, each with its reason. It gives no advice to pass -v, which an
 // MCP client cannot do.
-func printNothingFollowedNote(absPath, inputPath string, stats processor.DependencyStats) {
+func printNothingFollowedNote(args, absPaths []string, stats processor.DependencyStats) {
 	reason := ""
 	if n := len(stats.Skipped); n > 0 {
 		var named []string
@@ -645,14 +666,21 @@ func printNothingFollowedNote(absPath, inputPath string, stats processor.Depende
 			reason += fmt.Sprintf(" and %d more", n-maxNotedSkips)
 		}
 	}
-	if info, err := os.Stat(absPath); err == nil && info.IsDir() {
-		fmt.Fprintf(os.Stderr, "Note: --dependency-aware followed no imports out of %s: none resolved to a file outside it that aid can distill%s\n", inputPath, reason)
+	if len(args) > 1 {
+		fmt.Fprintf(os.Stderr, "Note: --dependency-aware followed no imports of the %d paths: none resolved to another project file aid can distill%s\n", len(args), reason)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "Note: --dependency-aware followed no imports of %s: none resolved to a project file aid can distill%s\n", inputPath, reason)
+	if info, err := os.Stat(absPaths[0]); err == nil && info.IsDir() {
+		fmt.Fprintf(os.Stderr, "Note: --dependency-aware followed no imports out of %s: none resolved to a file outside it that aid can distill%s\n", args[0], reason)
+		return
+	}
+	fmt.Fprintf(os.Stderr, "Note: --dependency-aware followed no imports of %s: none resolved to a project file aid can distill%s\n", args[0], reason)
 }
 
-func generateOutputFilename(path string, stripOptions []string, format string) string {
+// generateOutputFilename names the default output file of a run on paths:
+// aid.<base name of the first path>[+<N-1>-more][.<options>].<ext> in the
+// project root's .aid/, where N is the number of paths.
+func generateOutputFilename(paths []string, stripOptions []string, format string) string {
 	// Get project root and ensure .aid directory exists
 	aidDir, err := project.EnsureAidDir()
 	if err != nil {
@@ -662,9 +690,12 @@ func generateOutputFilename(path string, stripOptions []string, format string) s
 	}
 
 	// Get directory name
-	dirName := filepath.Base(path)
+	dirName := filepath.Base(paths[0])
 	if dirName == "." || dirName == "/" {
 		dirName = "current"
+	}
+	if len(paths) > 1 {
+		dirName += fmt.Sprintf("+%d-more", len(paths)-1)
 	}
 
 	// Build options suffix based on what's excluded from defaults

@@ -23,7 +23,7 @@ grep -nE 'Flags\(\)\.(Bool|String|Int|Count)' internal/cli/root.go internal/cli/
 | `--exclude` | string list | empty | `ExcludePatterns` |
 | `--expand` | string list | empty | `ExpandSymbols` |
 | `-r`, `--recursive` | string | `1` | `Recursive`, false only for the exact value `0` (`--recursive=false` still recurses) |
-| `--file-path-type` | string | `relative` | `FilePathType`; set to `absolute` when the path argument is absolute and the flag is not given; any value other than `relative` prints absolute paths |
+| `--file-path-type` | string | `relative` | `FilePathType`; set to `absolute` when a path argument is absolute and the flag is not given; any value other than `relative` prints absolute paths; relative paths start from `internal/processor/paths.go#BaseDir` of the path arguments (`BasePath`) |
 | `--relative-path-prefix` | string | empty | `RelativePathPrefix`, put before relative paths |
 | `-v`, `--verbose` | count | `0` | the debug level of `internal/debug` |
 | `--version` | bool | `false` | prints the version and exits 0 (PreRun) |
@@ -115,7 +115,9 @@ section 4; what each stripper option removes is in `ir-and-stripper.md`.
 
 Without `--stdout` and `-o`, `internal/cli/root.go#generateOutputFilename`
 names the file `aid.<base name of the path>[.<abbreviations>].<ext>` in the
-project root's `.aid/` (where that root is: `CLAUDE.md` section 4). The
+project root's `.aid/` (where that root is: `CLAUDE.md` section 4); with N
+paths the name is the first path's base name plus `+<N-1>-more`
+(`aid a.go src b.go` writes `aid.a.go+2-more.txt`). The
 extension follows `--format`: `.md`, `.jsonl`, `.json` for `json-structured`,
 `.xml`, else `.txt`. Each individual flag that differs from its default adds
 an abbreviation, in this order: `npub`, `prot`, `int`, `priv`, `com`, `ndoc`,

@@ -104,10 +104,19 @@ func TestGenerateOutputFilename(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.setupFlags()
-			result := generateOutputFilename(tt.path, tt.stripOptions, "text")
+			result := generateOutputFilename([]string{tt.path}, tt.stripOptions, "text")
 			assert.Equal(t, tt.expected, result)
 		})
 	}
+
+	// Several paths: the first one's name and how many more follow it.
+	resetAllFlags()
+	assert.Equal(t, filepath.Join(aidDir, "aid.chi.go+2-more.txt"),
+		generateOutputFilename([]string{"/src/chi/chi.go", "/src/chi/mux.go", "/src/chi/middleware"}, nil, "text"))
+	includeImplementation = boolPtr(true)
+	assert.Equal(t, filepath.Join(aidDir, "aid.current+1-more.impl.md"),
+		generateOutputFilename([]string{".", "/src/chi"}, nil, "md"))
+	resetAllFlags()
 }
 
 // Helper function to reset all flags
@@ -409,7 +418,7 @@ func TestCLIHelp(t *testing.T) {
 
 	// Check that help contains expected content
 	assert.Contains(t, output, "AI Distiller")
-	assert.Contains(t, output, "aid [path]")
+	assert.Contains(t, output, "aid [path...]")
 	assert.Contains(t, output, "--output")
 	assert.Contains(t, output, "--format")
 	// Check for new flags instead of deprecated --strip
@@ -437,7 +446,7 @@ func TestStripOptionsAbbreviation(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		filename := generateOutputFilename("/test", tt.options, "text")
+		filename := generateOutputFilename([]string{"/test"}, tt.options, "text")
 		if tt.expected != "" {
 			assert.Contains(t, filename, tt.expected)
 		}

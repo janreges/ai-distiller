@@ -43,7 +43,7 @@ func (p *Processor) ProcessPath(path string, opts ProcessOptions) (ir.DistilledN
 	}
 
 	if opts.SymbolResolution {
-		result, _, err := p.ProcessWithDependencies(path, opts)
+		result, _, err := p.ProcessWithDependencies([]string{path}, opts)
 		if err != nil {
 			return nil, err
 		}

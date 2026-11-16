@@ -26,7 +26,7 @@ Pipeline:
 - `internal/processor`: `ProcessOptions` and the `LanguageProcessor`
   interface (`internal/processor/interface.go`), the processor registry, the
   directory walk and worker pool (`internal/processor/concurrent.go`), the
-  pattern matcher, the raw processor and the dependency-aware analysis
+  runs on several paths (`internal/processor/paths.go`), the pattern matcher, the raw processor and the dependency-aware analysis
   (`internal/processor/dependency.go`).
 - `internal/ignore`: the `.aidignore` matcher.
 - `internal/language`: registers the 12 language processors

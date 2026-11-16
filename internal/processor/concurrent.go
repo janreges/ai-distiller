@@ -22,6 +22,7 @@ type FileTask struct {
 	Path            string
 	FileInfo        os.FileInfo
 	ExplicitInclude bool
+	Named           bool // named on the command line: its failure fails the run
 }
 
 // FileResult represents the result of processing a file
@@ -37,7 +38,7 @@ func (p *Processor) processDirectoryConcurrent(dir string, opts ProcessOptions) 
 	if err != nil {
 		return nil, err
 	}
-	return p.processTasks(dir, files, opts), nil
+	return p.processTasks(dir, files, opts)
 }
 
 // walkDirectory lists the files of dir that a directory run distils, in the
@@ -155,9 +156,11 @@ func (p *Processor) walkDirectory(dir string, opts ProcessOptions) ([]FileTask, 
 	return files, nil
 }
 
-// processTasks distils the files that walkDirectory listed for dir with a
-// pool of workers and returns them in the listed order.
-func (p *Processor) processTasks(dir string, files []FileTask, opts ProcessOptions) *ir.DistilledDirectory {
+// processTasks distils the files that walkDirectory (or listInputs) listed
+// for dir with a pool of workers and returns them in the listed order. A file
+// that fails is skipped with a warning, unless it is Named: then the first
+// such failure, in the listed order, is the error.
+func (p *Processor) processTasks(dir string, files []FileTask, opts ProcessOptions) (*ir.DistilledDirectory, error) {
 	// Calculate number of workers
 	numWorkers := opts.Workers
 	if numWorkers < 0 {
@@ -200,7 +203,7 @@ func (p *Processor) processTasks(dir string, files []FileTask, opts ProcessOptio
 			BaseNode: ir.BaseNode{},
 			Path:     displayPath,
 			Children: []ir.DistilledNode{},
-		}
+		}, nil
 	}
 
 	// Create channels for task distribution and result collection
@@ -255,6 +258,9 @@ func (p *Processor) processTasks(dir string, files []FileTask, opts ProcessOptio
 	// Add successful results and report errors
 	for _, result := range results {
 		if result.Error != nil {
+			if files[result.Index].Named {
+				return nil, result.Error
+			}
 			// Log error but continue (same behavior as serial processing)
 			fmt.Fprintf(os.Stderr, "Warning: failed to process %s: %v\n", files[result.Index].Path, result.Error)
 		} else if result.Result != nil {
@@ -262,7 +268,7 @@ func (p *Processor) processTasks(dir string, files []FileTask, opts ProcessOptio
 		}
 	}
 
-	return dirResult
+	return dirResult, nil
 }
 
 // worker processes files from the task channel

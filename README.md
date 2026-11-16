@@ -213,7 +213,7 @@ Followed files pass the selection rules of a directory walk: `--include`, `--exc
 
 `-v` names every import skipped for either reason. When nothing is followed, the one-line note on stderr names the first three skipped imports with their reason (`skipped ../shared/x.js (outside the repository), ...`) and how many more there are.
 
-Given a directory, aid distils every file of it as without the flag and adds the files outside the directory that they import.
+Given a directory, aid distils every file of it as without the flag and adds the files outside the directory that they import. Given several paths, it follows the imports of every one, each inside its own boundary, and prints each file once.
 
 ```bash
 # The entry file and what it imports, two levels deep
@@ -394,6 +394,9 @@ aid ./my-project/core/
 # Process individual file
 aid src/main.py
 
+# Several files and directories in one output, in argument order
+aid src/main.py src/auth src/api/routes.py
+
 # Include protected/private for deeper analysis
 aid ./my-project --private=1 --protected=1
 
@@ -442,6 +445,7 @@ aid .                                   # Current directory, output is saved to 
 aid . --stdout                          # Current directory, output is printed to STDOUT
 aid src/                                # Specific directory
 aid main.py                             # Specific file
+aid main.py lib/ --stdout               # Several paths, one output in argument order
 
 ```
 
@@ -592,7 +596,7 @@ The tools read and list only files under `AID_ROOT` (the server's environment; d
 
 ### Command Synopsis
 ```bash
-aid <path> [OPTIONS]
+aid <path>... [OPTIONS]
 ```
 
 ### Core Arguments and Options
@@ -601,7 +605,7 @@ aid <path> [OPTIONS]
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
-| `<path>` | String | *(required)* | Path to source file or directory to analyze. Use `.git` for git history mode, `-` (or empty) for stdin input |
+| `<path>...` | String | *(required)* | Paths to source files or directories to analyze. Several paths are one output: each is distilled as it is alone, the files follow in argument order, a file named twice or inside a named directory prints once, paths are relative to the deepest directory that holds them all, and the default output file is `aid.<name of the first path>+<N-1>-more[.<options>].<ext>` ([details](docs/user/COMMAND-LINE-OPTIONS.md#several-paths)). Use `.git` for git history mode, `-` (or empty) for stdin input; these and `--ai-action` take one path |
 
 #### 📁 Output Options
 

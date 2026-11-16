@@ -48,10 +48,15 @@ A path run in the normal mode, step by step:
   normal mode:
   1. `internal/cli/root.go#createProcessOptionsFromFlags` turns the flags
      into `internal/processor/interface.go#ProcessOptions` (section 4).
-  2. `internal/processor/processor.go#Processor.ProcessPath`: a directory
+  2. `internal/processor/paths.go#Processor.ProcessPaths` with every path
+     argument; one path goes to
+     `internal/processor/processor.go#Processor.ProcessPath`: a directory
      goes to `internal/processor/concurrent.go#Processor.processDirectoryConcurrent`,
      which walks it (section 5) and runs a worker pool; a file goes straight
-     to the next step. With `--dependency-aware`,
+     to the next step. Several paths are listed by
+     `internal/processor/paths.go#Processor.listInputs` (each as it is
+     alone, a file an earlier path listed left out) and run through one
+     worker pool. With `--dependency-aware`,
      `internal/processor/dependency.go#Processor.ProcessWithDependencies`
      runs instead: the same steps for the input, then the same for every
      project file it imports (`references/modes.md`).
@@ -105,17 +110,19 @@ subcommand.
 `runDistiller` then decides in this order; the first match wins:
 
 1. **Stdin**: the argument is `-`, or there is no argument and stdin is not a
-   terminal (the rule: `CLAUDE.md` section 4).
+   terminal (the rule: `CLAUDE.md` section 4); `-` with another path is an
+   error.
    `internal/cli/root.go#processStdinWithContext` runs the language processor
    on the input. It skips the walk, `--dependency-aware`, the summary and
    the default output file.
 2. **Help**: no argument (stdin is a terminal): cobra's help.
-3. The path must exist, else `path does not exist`.
-4. **Git**: the path's base name is `.git`:
+3. Every path must exist, else `path does not exist`. aid takes any number
+   of paths; the modes below that take one fail with more.
+4. **Git**: a path's base name is `.git` (one path only):
    `internal/cli/root.go#handleGitMode` prints `git log`. It skips every
    filter flag, `--format` and the summary.
 5. **AI action**: `--ai-action` is set (or the deprecated
-   `--ai-analysis-task-list`); `-o` is an error here.
+   `--ai-analysis-task-list`); `-o` and a second path are errors here.
    `internal/cli/root.go#handleAIAction` runs a prompt action (distils as
    `text`, puts a template in front) or a flow action (lists the files, writes
    task-list files). It skips `--format`, the default output file and the summary.
@@ -127,6 +134,7 @@ Details of each: `references/modes.md`. Where the output goes:
 | Run | Prints the result | Writes |
 |---|---|---|
 | `aid PATH` | no (the summary on stderr names the file) | `.aid/aid.<name>[.<options>].<ext>` in the project root (`references/cli-flags.md`, "Output file name") |
+| `aid PATH1 PATH2 ...` | as for one path | one output, `<name>` being the first path's name plus `+<N-1>-more` |
 | `aid PATH --stdout` | yes | nothing |
 | `aid PATH -o FILE` | no | FILE |
 | `aid PATH -o FILE --stdout` | yes | FILE |
@@ -194,6 +202,8 @@ rules say. The walk tests each entry in this order (details and examples:
    `--raw`).
 
 The output keeps the walk's lexical order for any worker count. With
+several paths each path selects its files as it does alone, in argument
+order, and a file whose real path an earlier path listed is left out. With
 `AID_CONFINE_ROOT` set (the MCP server sets it), a file whose real path lies
 outside that directory is skipped as well, a path argument outside it is an
 error, and the project root for `.aid/` stays inside it

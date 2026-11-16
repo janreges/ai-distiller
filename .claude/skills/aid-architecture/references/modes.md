@@ -31,8 +31,8 @@ also writes it to FILE.
 
 ## Git mode
 
-Taken when the base name of the path is `.git`, after the check that the path
-exists and before AI actions. `internal/cli/root.go#handleGitMode` runs
+Taken when the base name of a path is `.git`, after the check that the paths
+exist and before AI actions; with a second path the run fails instead. `internal/cli/root.go#handleGitMode` runs
 `git -C <parent of .git> log` with a custom format, adding `-n<N>` when
 `--git-limit` is above 0 (default 200), and prints one block per commit:
 
@@ -76,7 +76,10 @@ Without `--raw`, a file with no processor that `.aidignore` re-includes with a
 
 Taken when `--ai-action` is set; the deprecated `--ai-analysis-task-list`
 becomes `--ai-action=flow-for-deep-file-to-file-analysis`. With `-o` the run
-fails with a message pointing to `--ai-output`.
+fails with a message pointing to `--ai-output`, and with more than one path
+it fails too: `internal/ai/action.go#ActionContext` holds one `ProjectPath`,
+which names the output (`%folder-basename%`), bounds `--ai-output` and is the
+root a flow action lists.
 
 The parts:
 
@@ -175,24 +178,29 @@ keeps it off (`SymbolResolution` false, `MaxDepth` 2). The flag sets
 
 `runDistiller` rejects a `--max-depth` below 1 when the flag is set, then
 calls `internal/processor/dependency.go#Processor.ProcessWithDependencies`
-instead of `ProcessPath` (`ProcessPath` itself routes there too, which is how
-AI actions get it). That function:
+with every path argument instead of `ProcessPaths` (`ProcessPath` itself
+routes there too, which is how AI actions get it). That function:
 
-1. distils the input without the option: a file with `ProcessFile`, a
-   directory with the normal walk (`walkDirectory`, `processTasks` in
-   `internal/processor/concurrent.go`);
-2. hands the input's files to
-   `internal/processor/dependency.go#DependencyAnalyzer.Follow`, which reads
-   each file's imports (`DependencyAnalyzer.Imports`, one extractor per
+1. distils the inputs without the option, as `ProcessPaths` does: the files
+   of every path (`listInputs`: a file itself, a directory through the
+   normal walk), each once, through `processTasks` in
+   `internal/processor/concurrent.go`;
+2. hands the inputs' files to
+   `internal/processor/dependency.go#followImports`, each with the
+   `DependencyAnalyzer` of its input (one scope per input directory), which
+   reads each file's imports (`DependencyAnalyzer.Imports`, one extractor per
    language behind `extractIncludeStatements`), breadth-first, one level per
    step up to `MaxDepth`, and keeps each resolved path once if it is an
-   existing file with a processor, lies inside the boundary and passes the
-   walk's selection rules (both in `internal/processor/dependency_scope.go`,
-   see below); a skipped file is not read;
+   existing file with a processor, lies inside the boundary of the importing
+   file's scope and passes the walk's selection rules (both in
+   `internal/processor/dependency_scope.go`, see below); a skipped file is
+   not read from that scope, and a followed file keeps the scope of the file
+   that first imported it;
 3. distils every followed file with `ProcessFile` and the same options and
    appends it to the result, a `DistilledDirectory`, with a path relative to
-   the entry file's directory (or the input directory), `../` included
-   (`dependencyDisplayPath`; absolute with `--file-path-type=absolute`).
+   `BaseDir` of the paths (the entry file's directory, or the input
+   directory), `../` included (`dependencyDisplayPath`; absolute with
+   `--file-path-type=absolute`).
 
 Four languages resolve imports through their project files, each in its own
 file: Go through `go.mod` (`internal/processor/dependency_go.go`), Rust
@@ -208,8 +216,8 @@ other extractors in `dependency.go` match paths next to the importing file.
 README's "What is followed, per language" table lists what each one follows
 and what was measured on real repositories.
 
-The boundary (`dependencyBoundary`) is the nearest directory at or above the
-input that holds `.git`, else the project root of `internal/project` when it
+The boundary (`dependencyBoundary`), one per input (each path argument), is
+the nearest directory at or above the input that holds `.git`, else the project root of `internal/project` when it
 holds the input and is not the working-directory fallback
 (`RootInfo.IsFallback`, which the cached root keeps), else the input's
 directory. With `AID_CONFINE_ROOT` set and below that directory,
@@ -219,12 +227,12 @@ real paths (symlinks resolved) and also checks
 `internal/project/confine.go#InConfineRoot`; the resolvers read no `go.mod`,
 `Cargo.toml`, `tsconfig.json`, `composer.json` or package listing outside it
 (`DependencyAnalyzer.findUp`), and a Go package directory outside it is
-reported by `Follow` without being listed. `followScope.excludedBy` applies the walk's
+reported by `followImports` without being listed. `followScope.excludedBy` applies the walk's
 rules to a followed file: every `.aidignore` from the boundary down to the
 file's directory, the default-ignored directories (`isDefaultIgnoredDir`) and
 `.aid`, and `--include`/`--exclude` (`matchPatterns`) on the path below the
 deepest directory that holds both the input and the file. `-v` logs each
-skipped import; `Follow` returns them as `SkippedImport`s, and the `Note:`
+skipped import; `followImports` returns them as `SkippedImport`s, and the `Note:`
 line names the first three with their reason, then `and N more`
 (`DependencyStats.Skipped`). It gives no advice to pass `-v`, which an MCP
 client cannot do.

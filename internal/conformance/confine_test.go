@@ -92,6 +92,16 @@ func TestConfineRootRefusesPathArgumentsOutsideIt(t *testing.T) {
 	out, stderr, code := aidRunEnv(t, tmp, env, nil, filepath.Join("repo", "proj", "main.py"), "--stdout", "--summary-type=off")
 	require.Equal(t, 0, code, stderr)
 	assert.Equal(t, []string{"main.py"}, filePaths(out))
+
+	// With several paths every one is checked: one outside fails the run,
+	// wherever it stands.
+	out, stderr, code = aidRunEnv(t, proj, env, nil, "main.py", "sub", "leak.py", "--stdout", "--summary-type=off")
+	assert.Equal(t, 1, code, stderr)
+	assert.Contains(t, stderr, "Error: leak.py is outside AID_CONFINE_ROOT "+real)
+	assert.Empty(t, out)
+	out, stderr, code = aidRunEnv(t, proj, env, nil, "main.py", "sub", "--stdout", "--summary-type=off")
+	require.Equal(t, 0, code, stderr)
+	assert.Equal(t, []string{"main.py", "sub/inner.py"}, filePaths(out))
 }
 
 // A directory walk skips a file whose real path lies outside the confine

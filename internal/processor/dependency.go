@@ -24,12 +24,11 @@ import (
 
 // DependencyStats counts what ProcessWithDependencies followed and skipped.
 type DependencyStats struct {
-	Followed     int             // followed files in the result
-	Outside      int             // imported files not read because they lie outside Boundary
-	Excluded     int             // imported files left out by --include, --exclude, .aidignore or a default-ignored directory
-	Skipped      []SkippedImport // the Outside and Excluded imports, in the order they were found
-	Boundary     string          // the directory following stays in, described ("the repository /x")
-	BoundaryKind string          // "repository", "project root", "input directory" or "AID_CONFINE_ROOT directory"
+	Followed int             // followed files in the result
+	Depth    int             // the deepest import level a followed file came from (0 when none)
+	Outside  int             // imported files not read because they lie outside the boundary
+	Excluded int             // imported files left out by --include, --exclude, .aidignore or a default-ignored directory
+	Skipped  []SkippedImport // the Outside and Excluded imports, in the order they were found
 }
 
 // SkippedImport is an imported file (or Go package directory) that
@@ -40,54 +39,53 @@ type SkippedImport struct {
 	Reason  string // "outside the <boundary kind>", or "excluded by <rule>"
 }
 
-// ProcessWithDependencies distils path (a file, or every file a directory run
-// selects) and then the files it imports, up to opts.MaxDepth levels. The
-// result holds path's own files first, as a run without the flag prints them,
-// then the followed files in the order they were found, with paths relative
-// to the entry file's directory (or to the directory).
-func (p *Processor) ProcessWithDependencies(path string, opts ProcessOptions) (result *ir.DistilledDirectory, stats DependencyStats, err error) {
+// ProcessWithDependencies distils paths (each a file, or every file a
+// directory run selects; several as ProcessPaths lists them) and then the
+// files they import, up to opts.MaxDepth levels. The result holds the paths'
+// own files first, as a run without the flag prints them, then the followed
+// files in the order they were found, each once, with paths relative to
+// BaseDir(paths): the entry file's directory, or the directory. The imports
+// of each path are followed inside that path's own boundary (followScope),
+// and a followed file's imports inside the boundary of the path it was
+// first reached from.
+func (p *Processor) ProcessWithDependencies(paths []string, opts ProcessOptions) (result *ir.DistilledDirectory, stats DependencyStats, err error) {
 	dbg := debug.FromContext(p.ctx).WithSubsystem("dependency")
 	if opts.MaxDepth < 1 {
 		return nil, stats, fmt.Errorf("--max-depth must be 1 or more with --dependency-aware, got %d", opts.MaxDepth)
-	}
-	absPath, err := filepath.Abs(path)
-	if err != nil {
-		return nil, stats, fmt.Errorf("failed to resolve path: %w", err)
-	}
-	info, err := os.Stat(absPath)
-	if err != nil {
-		return nil, stats, fmt.Errorf("failed to stat path: %w", err)
 	}
 
 	fileOpts := opts
 	fileOpts.SymbolResolution = false
 
-	var starts []string
-	baseDir := absPath
-	if info.IsDir() {
-		tasks, err := p.walkDirectory(absPath, fileOpts)
-		if err != nil {
-			return nil, stats, err
-		}
-		result = p.processTasks(absPath, tasks, fileOpts)
-		for _, task := range tasks {
-			starts = append(starts, task.Path)
-		}
-	} else {
-		baseDir = filepath.Dir(absPath)
-		entry, err := p.ProcessFile(absPath, fileOpts)
-		if err != nil {
-			return nil, stats, err
-		}
-		result = &ir.DistilledDirectory{Path: baseDir, Children: []ir.DistilledNode{entry}}
-		starts = []string{absPath}
+	inputs, err := p.listInputs(paths, fileOpts)
+	if err != nil {
+		return nil, stats, err
+	}
+	baseDir, err := BaseDir(paths)
+	if err != nil {
+		return nil, stats, err
+	}
+	if result, err = p.processTasks(baseDir, allTasks(inputs), fileOpts); err != nil {
+		return nil, stats, err
 	}
 
-	scope := newFollowScope(baseDir, opts)
-	stats.Boundary, stats.BoundaryKind = scope.describe(), scope.kind
-	dbg.Logf(debug.LevelBasic, "Following imports inside %s", stats.Boundary)
-	analyzer := NewDependencyAnalyzer(p.ctx, scope)
-	deps, skipped := analyzer.Follow(starts, opts.MaxDepth)
+	// One analyzer per input directory: its scope bounds what is followed
+	// from the files of that input.
+	var starts []followStart
+	analyzers := map[string]*DependencyAnalyzer{}
+	for _, in := range inputs {
+		da, ok := analyzers[in.dir]
+		if !ok {
+			scope := newFollowScope(in.dir, opts)
+			dbg.Logf(debug.LevelBasic, "Following imports of %s inside %s", in.path, scope.describe())
+			da = NewDependencyAnalyzer(p.ctx, scope)
+			analyzers[in.dir] = da
+		}
+		for _, task := range in.tasks {
+			starts = append(starts, followStart{file: task.Path, da: da})
+		}
+	}
+	deps, skipped := followImports(starts, opts.MaxDepth)
 	for _, s := range skipped {
 		if s.Outside {
 			stats.Outside++
@@ -97,17 +95,18 @@ func (p *Processor) ProcessWithDependencies(path string, opts ProcessOptions) (r
 		s.Path = dependencyDisplayPath(s.Path, baseDir, opts)
 		stats.Skipped = append(stats.Skipped, s)
 	}
-	dbg.Logf(debug.LevelBasic, "Followed %d files from %s (max depth %d); skipped %d outside %s and %d excluded",
-		len(deps), absPath, opts.MaxDepth, stats.Outside, stats.Boundary, stats.Excluded)
+	dbg.Logf(debug.LevelBasic, "Followed %d files from %s (max depth %d); skipped %d outside the boundary and %d excluded",
+		len(deps), strings.Join(paths, ", "), opts.MaxDepth, stats.Outside, stats.Excluded)
 	for _, dep := range deps {
-		file, err := p.ProcessFile(dep, fileOpts)
+		file, err := p.ProcessFile(dep.path, fileOpts)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: failed to process %s: %v\n", dep, err)
+			fmt.Fprintf(os.Stderr, "Warning: failed to process %s: %v\n", dep.path, err)
 			continue
 		}
-		file.Path = dependencyDisplayPath(dep, baseDir, opts)
+		file.Path = dependencyDisplayPath(dep.path, baseDir, opts)
 		result.Children = append(result.Children, file)
 		stats.Followed++
+		stats.Depth = max(stats.Depth, dep.depth)
 	}
 	return result, stats, nil
 }
@@ -203,61 +202,92 @@ func stripSlashComments(code string) string {
 	return strings.Join(lines, "\n")
 }
 
-// Follow returns the files that starts import, breadth-first up to maxDepth
-// levels (1: what starts import directly), each once, without starts
-// themselves. Only existing files that aid has a processor for are returned,
-// and of those only the ones inside the scope's boundary (symlinks resolved)
-// that its selection rules keep; skipped lists the others (and Go package
-// directories outside the boundary), which are neither read nor followed
-// further. -v logs each of them.
-func (da *DependencyAnalyzer) Follow(starts []string, maxDepth int) (followed []string, skipped []SkippedImport) {
-	dbg := debug.FromContext(da.ctx).WithSubsystem("dependency")
+// followStart is a file whose imports are followed, with the analyzer of
+// the input it belongs to; that analyzer's scope bounds what is followed
+// from it.
+type followStart struct {
+	file string
+	da   *DependencyAnalyzer
+}
+
+// followedImport is a file followImports returns and the import level it
+// was found at (1: imported by a start file).
+type followedImport struct {
+	path  string
+	depth int
+}
+
+// followImports returns the files that starts import, breadth-first up to
+// maxDepth levels (1: what starts import directly), each once, without
+// starts themselves. Only existing files that aid has a processor for are
+// returned, and of those only the ones inside the boundary of the importing
+// file's scope (symlinks resolved) that its selection rules keep; a followed
+// file is followed further with the analyzer of the file it was first
+// imported by. skipped lists the others (and Go package directories outside
+// the boundary), each once per scope, which are neither read nor followed
+// further from that scope. -v logs each of them.
+func followImports(starts []followStart, maxDepth int) (followed []followedImport, skipped []SkippedImport) {
 	seen := make(map[string]bool, len(starts))
 	for _, s := range starts {
-		seen[filepath.Clean(s)] = true
+		seen[filepath.Clean(s.file)] = true
 	}
-	outside := func(dep, file string) {
-		dbg.Logf(debug.LevelBasic, "Not following %s (imported by %s): outside %s", dep, file, da.scope.describe())
-		skipped = append(skipped, SkippedImport{Path: dep, Outside: true, Reason: "outside the " + da.scope.kind})
+	type skipKey struct {
+		dep string
+		da  *DependencyAnalyzer
 	}
+	skippedFrom := map[skipKey]bool{}
 	frontier := starts
 	for depth := 1; depth <= maxDepth && len(frontier) > 0; depth++ {
-		var next []string
-		for _, file := range frontier {
+		var next []followStart
+		for _, from := range frontier {
+			da, file := from.da, from.file
+			dbg := debug.FromContext(da.ctx).WithSubsystem("dependency")
+			skip := func(dep string, s SkippedImport) {
+				if !skippedFrom[skipKey{dep, da}] {
+					skippedFrom[skipKey{dep, da}] = true
+					skipped = append(skipped, s)
+				}
+			}
+			outside := func(dep string) {
+				dbg.Logf(debug.LevelBasic, "Not following %s (imported by %s): outside %s", dep, file, da.scope.describe())
+				skip(dep, SkippedImport{Path: dep, Outside: true, Reason: "outside the " + da.scope.kind})
+			}
 			for _, dep := range da.Imports(file) {
 				dep = filepath.Clean(dep)
-				if seen[dep] {
+				if seen[dep] || skippedFrom[skipKey{dep, da}] {
 					continue
 				}
-				seen[dep] = true
 				info, err := os.Stat(dep)
 				if err != nil {
+					seen[dep] = true
 					continue
 				}
 				if info.IsDir() {
 					// A Go package directory the resolver did not read
 					// because it lies outside.
 					if !da.scope.contains(dep) {
-						outside(dep, file)
+						outside(dep)
 					}
 					continue
 				}
 				if _, ok := GetByFilename(dep); !ok {
 					dbg.Logf(debug.LevelDetailed, "Not following %s: no processor", dep)
+					seen[dep] = true
 					continue
 				}
 				if !da.scope.contains(dep) {
-					outside(dep, file)
+					outside(dep)
 					continue
 				}
 				if reason := da.scope.excludedBy(dep); reason != "" {
 					dbg.Logf(debug.LevelBasic, "Not following %s (imported by %s): excluded by %s", dep, file, reason)
-					skipped = append(skipped, SkippedImport{Path: dep, Reason: "excluded by " + reason})
+					skip(dep, SkippedImport{Path: dep, Reason: "excluded by " + reason})
 					continue
 				}
 				dbg.Logf(debug.LevelDetailed, "Following %s (depth %d, imported by %s)", dep, depth, file)
-				followed = append(followed, dep)
-				next = append(next, dep)
+				seen[dep] = true
+				followed = append(followed, followedImport{path: dep, depth: depth})
+				next = append(next, followStart{file: dep, da: da})
 			}
 		}
 		frontier = next

@@ -64,11 +64,14 @@ USAGE:
   {{.CommandPath}} [command]{{end}}
 
 PATH:
-  <path>                      Relative or absolute path to source directory or file; - reads stdin
+  <path>...                   One or more relative or absolute paths to source directories or files;
+                              several paths are one output, in argument order, each file once;
+                              - reads stdin and takes no other path
 
 QUICK START:
   # Most common usage patterns
   aid ./my-project/src                                       # Basic distillation (public APIs only, no implementation/comments)
+  aid cmd/main.go internal/api                               # Several paths in one output
   aid ./src --ai-action prompt-for-refactoring-suggestion    # For refactoring
   aid ./src --ai-action prompt-for-security-analysis         # Security analysis
   aid .git --git-limit=50                                    # Git history mode
@@ -131,6 +134,7 @@ AVAILABLE COMMANDS:{{range .Commands}}{{if (or .IsAvailableCommand (eq .Name "he
 
 OUTPUT FILE NAMING:
   By default the output is written to .aid/aid.<name>[.<options>].<ext> in the project root and nothing is printed.
+  With several paths <name> is the first path's name plus +<N-1>-more (aid a.go b/ c.go: aid.a.go+2-more.txt).
   With --stdout the output is printed and no file is written, unless -o FILE is also given (then both happen).
   Input piped to stdin (or "aid -") is always printed; -o FILE also writes it to FILE.
   AI actions always write to --ai-output and reject -o; with --stdout a prompt action also prints its prompt.
@@ -222,8 +226,13 @@ AI ACTIONS (--ai-action)
 OPTIONS
 
 Primary Options:
-    <path>                      Path to source file or directory; - reads stdin (piped stdin is
-                                read when no path is given)
+    <path>...                   Paths to source files or directories; - reads stdin (piped stdin is
+                                read when no path is given) and takes no other path. Several
+                                paths are one run: each is distilled as it is alone, the files
+                                follow in argument order, a file named twice or inside a named
+                                directory prints once, with paths relative to the deepest
+                                directory that holds them all, and one summary. A .git path
+                                (git mode) and --ai-action take one path
     -o, --output FILE           Output file (default: .aid/aid.<name>[.<options>].<ext> in the project root);
                                 AI actions always write to --ai-output and reject -o
     --stdout                    Print to stdout; no file is written unless -o is also given;
@@ -359,6 +368,7 @@ FILES
 
     Output Files:
         aid PATH                    writes .aid/aid.<name>[.<options>].<ext> in the project root, prints nothing
+        aid PATH1 PATH2 PATH3       writes .aid/aid.<name of PATH1>+2-more[.<options>].<ext>
         aid PATH -o FILE            writes FILE, prints nothing
         aid PATH --stdout           prints the output, writes no file
         aid PATH -o FILE --stdout   writes FILE and prints the output
@@ -373,7 +383,8 @@ FILES
 EXIT STATUS
     0    Success; source that does not parse does not fail the run
     1    Error (path not found, unknown flag, invalid --format or 0/1 visibility and content
-         value, unknown --ai-action, -o with --ai-action, stdin language not detected, etc.)
+         value, unknown --ai-action, -o with --ai-action, stdin language not detected, - or
+         .git or --ai-action together with another path, etc.)
     Some invalid values fall back with exit 0 (--summary-type, --file-path-type,
     --fields/--methods, unknown --include-only categories); see COMMAND-LINE-OPTIONS.md
 
@@ -1104,6 +1115,7 @@ BASIC USAGE:
   aid ./project/src                       # Basic distillation (public APIs only, no implementation/comments)
   aid ./src --stdout                      # Print to terminal  
   aid ./src --format=md -o analysis.md    # Markdown output
+  aid main.go ./api --stdout              # Several paths, one output in argument order
 
 AI ACTIONS:
   --ai-action prompt-for-refactoring-suggestion     # Refactoring analysis
@@ -1157,7 +1169,8 @@ SUMMARY FORMATS:
   --no-emoji                           # Remove emojis from summary
 
 OUTPUT FILES:
-  Default: .aid/aid.<name>[.<options>].<ext> in the project root, nothing printed
+  Default: .aid/aid.<name>[.<options>].<ext> in the project root, nothing printed;
+  several paths: aid.<name of the first>+<N-1>-more[.<options>].<ext>, N the number of paths
   --stdout: print to stdout; no file is written unless -o FILE is also given;
   AI actions always write to --ai-output and reject -o
   Large codebases may exceed AI context limits when printed
