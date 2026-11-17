@@ -158,7 +158,9 @@ func TestProcessWithOptions_SpecHidesRemovedNames(t *testing.T) {
 		"var a, B = pair()\n\n" +
 		"const C, d, E = 1, 2, 3\n\n" +
 		"var F, G int\n\n" +
-		"var h, i = pair()\n"
+		"var h, i = pair()\n\n" +
+		"var Key, secret = \"public\", \"s3cr3t-value\"\n\n" +
+		"var W, x int\n"
 	specs := func(opts processor.ProcessOptions) map[string]ir.DeclSpec {
 		file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "p.go", opts)
 		require.NoError(t, err)
@@ -172,16 +174,19 @@ func TestProcessWithOptions_SpecHidesRemovedNames(t *testing.T) {
 	}
 	public := processor.ProcessOptions{IncludeFields: true, IncludeMethods: true}
 
-	// A removed name is _ in the Spec of the names left, so no format
-	// shows it; the values stay. A spec all of whose names are removed
-	// is gone with them.
+	// No format shows a removed name: in a const and in a var assigned
+	// from one call it is _ in the Spec of the names left and the values
+	// stay; from any other var it goes with its own value. A spec all of
+	// whose names are removed is gone with them.
 	got := specs(public)
 	assert.Equal(t, map[string]ir.DeclSpec{
-		"B": {Names: []string{"_", "B"}, Values: []string{"pair()"}},
-		"C": {Names: []string{"C", "_", "E"}, Values: []string{"1", "2", "3"}},
-		"E": {Names: []string{"C", "_", "E"}, Values: []string{"1", "2", "3"}},
-		"F": {Names: []string{"F", "G"}},
-		"G": {Names: []string{"F", "G"}},
+		"B":   {Names: []string{"_", "B"}, Values: []string{"pair()"}},
+		"C":   {Names: []string{"C", "_", "E"}, Values: []string{"1", "2", "3"}},
+		"E":   {Names: []string{"C", "_", "E"}, Values: []string{"1", "2", "3"}},
+		"F":   {Names: []string{"F", "G"}},
+		"G":   {Names: []string{"F", "G"}},
+		"Key": {Names: []string{"Key"}, Values: []string{`"public"`}},
+		"W":   {Names: []string{"W"}},
 	}, got)
 
 	// Nothing removed: the names as written
@@ -191,6 +196,7 @@ func TestProcessWithOptions_SpecHidesRemovedNames(t *testing.T) {
 	assert.Equal(t, []string{"a", "B"}, got["B"].Names)
 	assert.Equal(t, []string{"C", "d", "E"}, got["E"].Names)
 	assert.Equal(t, []string{"h", "i"}, got["i"].Names)
+	assert.Equal(t, ir.DeclSpec{Names: []string{"Key", "secret"}, Values: []string{`"public"`, `"s3cr3t-value"`}}, got["secret"])
 }
 
 func TestProcessWithOptions_SpecKeepsComments(t *testing.T) {

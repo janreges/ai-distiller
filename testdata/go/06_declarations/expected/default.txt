@@ -28,6 +28,9 @@ var MinName, _ = nameBounds()
 // The cut-offs of a short and of a long name.
 const _, LongName = 3, 32
 
+// The name and the token of a guest.
+var GuestName = "guest"
+
 var (
 	// Users, sessions and errors counted since start.
 	UserCount, ErrorCount int64

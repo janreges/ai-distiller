@@ -36,6 +36,9 @@ var MinName, maxName = nameBounds() // in runes
 // The cut-offs of a short and of a long name.
 const shortName, LongName = 3, 32
 
+// The name and the token of a guest.
+var GuestName, guestToken = "guest", "t0k3n" // fixed
+
 var (
 	// Users, sessions and errors counted since start.
 	UserCount, sessionCount, ErrorCount int64 // never reset

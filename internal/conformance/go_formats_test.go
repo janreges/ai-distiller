@@ -124,10 +124,20 @@ func TestGoSpecInStructuredFormats(t *testing.T) {
 		"ConfX":    "ConfX, ConfY = 1, 2",
 		"ConfY":    "ConfX, ConfY = 1, 2",
 		"ConfHi":   "_, ConfHi = 1, 9",
-		"ConfWide": "ConfWide, _ = ",
+		"ConfWide": "ConfWide = ",
+		"ConfKey":  `ConfKey = "conf-public"`,
 	}, specs())
 	shown := specs("--internal=1")
 	assert.Equal(t, "ConfHead, confTail = confSplit()", shown["confTail"])
 	assert.Equal(t, "confLo, ConfHi = 1, 9", shown["confLo"])
 	assert.Equal(t, "ConfWide, confTall = ", shown["confTall"])
+	assert.Equal(t, `ConfKey, confSecret = "conf-public", "CONF_SECRET_VALUE"`, shown["confSecret"])
+
+	// No format shows a hidden name of a var, or its own value
+	for _, format := range []string{"jsonl", "json-structured", "xml"} {
+		out := run(format)
+		assert.NotContains(t, out, "CONF_SECRET_VALUE", format)
+		assert.NotContains(t, out, "confSecret", format)
+		assert.NotContains(t, out, "confTall", format)
+	}
 }

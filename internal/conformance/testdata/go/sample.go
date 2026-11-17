@@ -129,6 +129,8 @@ const confLo, ConfHi = 1, 9
 
 var ConfWide, confTall int // CONF_SPEC_HIDDEN_LAST_NOTE
 
+var ConfKey, confSecret = "conf-public", "CONF_SECRET_VALUE"
+
 type ConfKind int // CONF_TYPE_TRAILING
 
 func ConfQuick() int { return 1 } // CONF_FUNC_TRAILING

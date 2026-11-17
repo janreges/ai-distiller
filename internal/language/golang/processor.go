@@ -188,9 +188,14 @@ func keepSpecComments(original, stripped *ir.DistilledFile, s ir.Visitor) {
 }
 
 // hideSpecNames gives the names left of a const or var spec with several
-// names a copy of their Spec in which each name the stripper removed is _,
-// as go doc prints it, so that no output format shows a hidden name; the
-// values stay. stripped is the file after stripping; only its copies change.
+// names a copy of their Spec without the names the stripper removed, as
+// the text prints it (internal/formatter/go_formatter.go#mergeSpecs), so
+// that no output format shows a hidden name or its own value. Where the
+// places of the names matter, a removed name is _ and the values stay, as
+// go doc prints it: in a const, whose values a later spec may repeat, and
+// in a var assigned from one call (a, b = f()). From any other var it is
+// left out with its own value. stripped is the file after stripping; only
+// its copies change.
 func hideSpecNames(stripped *ir.DistilledFile) {
 	left := make(map[*ir.DeclSpec][]*ir.DistilledField)
 	for _, node := range stripped.Children {
@@ -202,13 +207,24 @@ func hideSpecNames(stripped *ir.DistilledFile) {
 		if len(fields) == len(spec.Names) {
 			continue
 		}
-		shown := &ir.DeclSpec{Values: spec.Values}
+		call := len(spec.Values) > 0 && len(spec.Values) != len(spec.Names)
+		places := call || slices.Contains(fields[0].Modifiers, ir.ModifierFinal)
+		shown := &ir.DeclSpec{}
+		if places {
+			shown.Values = spec.Values
+		}
 		// The names left are in order, so each is the next one that matches
-		for _, name := range spec.Names {
-			if len(fields) > 0 && fields[0].Name == name {
+		for i, name := range spec.Names {
+			switch {
+			case len(fields) > 0 && fields[0].Name == name:
 				fields = fields[1:]
-			} else {
+				if !places && i < len(spec.Values) {
+					shown.Values = append(shown.Values, spec.Values[i])
+				}
+			case places:
 				name = "_"
+			default:
+				continue
 			}
 			shown.Names = append(shown.Names, name)
 		}

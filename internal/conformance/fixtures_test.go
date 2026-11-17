@@ -302,11 +302,15 @@ var fixtures = []fixture{
 		check{Cap: "const-group-open-note-with-hidden-first-spec", Flags: []string{"--comments=1"}, Contains: []string{
 			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel\n"}},
 		// A spec with several names prints on one line, as written; a
-		// hidden name prints as _ where the spec has values, as go doc
-		// prints it, and is left out of a var with a type and no values.
+		// hidden name prints as _ in a const and in a var assigned from one
+		// call, as go doc prints it, and is left out of any other var with
+		// its own value.
 		check{Cap: "multi-name-spec", Flags: []string{"--internal=1"}, Contains: []string{
 			"\nvar ConfHead, confTail = confSplit()\n", "\nconst ConfX, ConfY = 1, 2\n",
-			"\nconst confLo, ConfHi = 1, 9\n", "\nvar ConfWide, confTall int\n"}},
+			"\nconst confLo, ConfHi = 1, 9\n", "\nvar ConfWide, confTall int\n",
+			"\nvar ConfKey, confSecret = \"conf-public\", \"CONF_SECRET_VALUE\"\n"}},
+		check{Cap: "multi-name-var-hidden-name-and-value", Contains: []string{"\nvar ConfKey = \"conf-public\"\n"},
+			NotContains: []string{"confSecret", "CONF_SECRET_VALUE"}},
 		check{Cap: "multi-name-spec-comments", Flags: []string{"--internal=1", "--comments=1"}, Contains: []string{
 			"\n// CONF_SPEC_HIDDEN_FIRST_DOC\nconst confLo, ConfHi = 1, 9\n", "\nvar ConfWide, confTall int // CONF_SPEC_HIDDEN_LAST_NOTE\n"}},
 		check{Cap: "multi-name-spec-hidden-name", Contains: []string{

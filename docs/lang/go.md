@@ -102,6 +102,7 @@ func Move(x, y int)
 type Point struct { X, Y int }
 var lo, Hi = bounds()
 const Min, max = 1, 9
+var Key, secret = "public", "s3cr3t-value"
 var Width, height int
 
 // Distilled
@@ -116,9 +117,11 @@ var _, Hi = bounds()
 
 const Min, _ = 1, 9
 
+var Key = "public"
+
 var Width int
 ```
-A hidden name of such a const or var (`lo`, `max` and `height` above, unexported) prints as `_`, as go doc prints it, so that each name left keeps its place among the values (`var _, Hi = bounds()`: Hi is the second result) and among those a const repeats in its block; the values stay. Only from a var with a type and no values is it left out (`var Width int`). The spec keeps its doc and its comments while any of its names is shown. The structured formats give each name the whole spec as `spec`: `names`, a hidden one as `_`, and `values` as written; xml writes them as a `<spec>` child of the field, with a `<name>` and a `<value>` element each, so that a value holding a comma (`f(1, 2)`) stays one value.
+A hidden name of such a const or var (`lo`, `max`, `secret` and `height` above, unexported) prints as `_` where the places of the names matter, as go doc prints it, and the values stay: in a var assigned from one call (`var _, Hi = bounds()`: Hi is the second result) and in a const, whose values a later const of its block may repeat. From any other var, with one value per name or none, it is left out with its own value (`var Key = "public"`, `var Width int`), as a lone hidden var is. The spec keeps its doc and its comments while any of its names is shown. The structured formats give each name the whole spec as `spec`: `names` and `values` as written, without a hidden name or its own value in the same way (`_` or left out); xml writes them as a `<spec>` child of the field, with a `<name>` and a `<value>` element each, so that a value holding a comma (`f(1, 2)`) stays one value.
 
 ### 2. Single Import Formatting
 **Status**: Always uses parentheses  

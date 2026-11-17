@@ -130,12 +130,18 @@ func TestGoFormatter_MultiNameSpecs(t *testing.T) {
 		&ir.DistilledField{BaseNode: at(3, 10, 18), Name: "y", Modifiers: final, DefaultValue: "2", Spec: values}))
 
 	// A hidden name prints as _, as go doc prints it, so that the name
-	// left keeps its place among the values
+	// left keeps its place among the values: of a var assigned from one
+	// call, and of a const, whose values a later spec may repeat
 	assert.Equal(t, "\nvar _, b = pair()\n", format(
 		&ir.DistilledField{BaseNode: at(3, 8, 18), Name: "b", Spec: call}))
 	assert.Equal(t, "\nconst X, _ = 1, 2\n", format(
 		&ir.DistilledField{BaseNode: at(3, 7, 18), Name: "X", Modifiers: final, DefaultValue: "1", Spec: values}))
-	// ... but a var with a type and no values has no places to keep
+	// ... but from any other var it goes with its own value: no place
+	// matters there
+	secret := &ir.DeclSpec{Names: []string{"Key", "secret", "Other"}, Values: []string{`"public"`, `"s3cr3t-value"`, "3"}}
+	assert.Equal(t, "\nvar Key, Other = \"public\", 3\n", format(
+		&ir.DistilledField{BaseNode: at(3, 5, 40), Name: "Key", DefaultValue: `"public"`, Spec: secret},
+		&ir.DistilledField{BaseNode: at(3, 18, 40), Name: "Other", DefaultValue: "3", Spec: secret}))
 	intType := &ir.TypeRef{Name: "int"}
 	typedVar := &ir.DeclSpec{Names: []string{"w", "H", "d"}}
 	assert.Equal(t, "\nvar H int\n", format(

@@ -73,9 +73,12 @@
   text prints the spec on one line. A struct field's tag is in `Tag`, as
   written.
 - After stripping, the Go processor gives the names left of such a spec a
-  copy of their `Spec` in which each removed name is `_`, as go doc prints
-  it, so that no format shows a hidden name
-  (`internal/language/golang/processor.go#hideSpecNames`), and puts back
+  copy of their `Spec` without the removed names, as the text prints the
+  spec, so that no format shows a hidden name or its own value: `_` where
+  the places matter, as go doc prints it (a const, whose values a later
+  spec may repeat, and a var assigned from one call), the values kept;
+  left out with its own value from any other var
+  (`internal/language/golang/processor.go#hideSpecNames`). It puts back
   the spec's comments that the stripper dropped with a removed name (the
   doc before the first name, the comment at the end of the line before the
   last), in place, the comments after the last name left right before it,

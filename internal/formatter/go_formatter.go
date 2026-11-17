@@ -183,11 +183,12 @@ func (f *GoFormatter) FormatNodes(w io.Writer, nodes []ir.DistilledNode, indent 
 // `a, b = f()`. The merged field takes the place of the spec's last name
 // left, spanning from its first one, so the comments between the names
 // (inside a value) stay before it, inside it, and the one at the end of
-// the spec's line right before it. A hidden name prints as _, as go doc
-// prints it, so that each name left keeps its place among the values
-// (`_, Y = 1, 2`, `_, B = f()`) and among those a const repeats (`M, _`);
-// only from a var with a type and no values is it left out (`var A int`
-// of `var A, b int`).
+// the spec's line right before it. Where the places of the names matter,
+// a hidden name prints as _ and the values stay, as go doc prints it: in a
+// const, whose values a later spec may repeat (`const _, Y = 1, 2`, then
+// `M, _`), and in a var assigned from one call (`var _, B = f()`). From
+// any other var it is left out with its own value (`var Key = "public"` of
+// `var Key, secret = "public", "s3cr3t"`, `var A int` of `var A, b int`).
 func mergeSpecs(nodes []ir.DistilledNode) []ir.DistilledNode {
 	out := make([]ir.DistilledNode, 0, len(nodes))
 	for i := 0; i < len(nodes); i++ {
@@ -218,26 +219,32 @@ func mergeSpecs(nodes []ir.DistilledNode) []ir.DistilledNode {
 		merged.Location.StartColumn = first.Location.StartColumn
 		merged.Location.StartByte = first.Location.StartByte
 		merged.Type = first.Type
-		var printed []string
-		if len(first.Spec.Values) == 0 && !slices.Contains(first.Modifiers, ir.ModifierFinal) {
-			// A var with a type and no values: no place matters
-			for _, n := range names {
-				printed = append(printed, n.Name)
-			}
-		} else {
+		spec := first.Spec
+		call := len(spec.Values) > 0 && len(spec.Values) != len(spec.Names)
+		var printed, values []string
+		if call || slices.Contains(first.Modifiers, ir.ModifierFinal) {
 			left := make(map[string]bool, len(names))
 			for _, n := range names {
 				left[n.Name] = true
 			}
-			for _, name := range first.Spec.Names {
+			for _, name := range spec.Names {
 				if !left[name] {
 					name = "_"
 				}
 				printed = append(printed, name)
 			}
+			values = spec.Values
+		} else {
+			// A var with one value per name or none: no place matters
+			for _, n := range names {
+				printed = append(printed, n.Name)
+				if n.DefaultValue != "" {
+					values = append(values, n.DefaultValue)
+				}
+			}
 		}
 		merged.Name = strings.Join(printed, ", ")
-		merged.DefaultValue = strings.Join(first.Spec.Values, ", ")
+		merged.DefaultValue = strings.Join(values, ", ")
 		merged.Spec = nil
 		out = append(append(out, between...), &merged)
 		i = last
