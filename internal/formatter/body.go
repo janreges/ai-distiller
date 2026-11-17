@@ -28,6 +28,15 @@ func dedentBody(impl, prefix string) []string {
 // move. When no line is indented, every line is code and gets prefix. Blank
 // lines become "".
 func dedentLines(lines []string, prefix string) []string {
+	out, _ := dedentLinesKept(lines, prefix)
+	return out
+}
+
+// dedentLinesKept is dedentLines, and also reports which lines it keeps as
+// written: a line at column 0 inside an indented body, and a blank line.
+// They may be the content of a multi-line string, so a TypeScript namespace,
+// which indents the lines of its members, leaves them alone.
+func dedentLinesKept(lines []string, prefix string) ([]string, []bool) {
 	var indents []string // indentation of the indented non-blank lines
 	for _, l := range lines {
 		if ws := leadingSpace(l); ws != "" && strings.TrimSpace(l) != "" {
@@ -37,13 +46,16 @@ func dedentLines(lines []string, prefix string) []string {
 	common, expand := sharedIndent(indents)
 
 	out := make([]string, len(lines))
+	kept := make([]bool, len(lines))
 	for i, l := range lines {
 		ws := leadingSpace(l)
 		switch {
 		case strings.TrimSpace(l) == "":
 			// blank: stays ""
+			kept[i] = true
 		case ws == "" && len(indents) > 0:
 			out[i] = l
+			kept[i] = true
 		default:
 			code := l[len(ws):]
 			if expand {
@@ -52,7 +64,7 @@ func dedentLines(lines []string, prefix string) []string {
 			out[i] = prefix + strings.TrimPrefix(ws, common) + code
 		}
 	}
-	return out
+	return out, kept
 }
 
 // sharedIndent returns the longest prefix shared by indents, and whether tabs
@@ -146,15 +158,23 @@ func renderBodyVerbatim(impl, indent string) string {
 // text that follows a signature. indent is the signature line's indentation.
 // The result always ends with "\n".
 func renderBody(impl, indent string) string {
+	body, _ := renderBodyKept(impl, indent)
+	return body
+}
+
+// renderBodyKept is renderBody, and also reports which lines of the result
+// dedentLinesKept keeps as written (kept[i] for line i; line 0 continues
+// the signature's line).
+func renderBodyKept(impl, indent string) (string, []bool) {
 	raw := strings.Split(strings.ReplaceAll(impl, "\r\n", "\n"), "\n")
 	raw = trimBlankEdges(raw)
 	if len(raw) == 0 {
-		return "\n"
+		return "\n", nil
 	}
 	var b strings.Builder
 	b.WriteString(" " + strings.TrimSpace(raw[0]) + "\n")
 	if len(raw) == 1 {
-		return b.String()
+		return b.String(), nil
 	}
 	rest := raw[1:]
 	closing := ""
@@ -162,11 +182,12 @@ func renderBody(impl, indent string) string {
 		closing = strings.TrimSpace(rest[len(rest)-1])
 		rest = rest[:len(rest)-1]
 	}
-	for _, l := range dedentLines(rest, indent+"    ") {
+	lines, kept := dedentLinesKept(rest, indent+"    ")
+	for _, l := range lines {
 		b.WriteString(l + "\n")
 	}
 	if closing != "" {
 		b.WriteString(indent + closing + "\n")
 	}
-	return b.String()
+	return b.String(), append([]bool{false}, kept...)
 }

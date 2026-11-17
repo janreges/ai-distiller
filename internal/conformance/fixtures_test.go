@@ -111,6 +111,8 @@ var fixtures = []fixture{
 			"    import ConfLateAlias = confNs.ConfLateInner"}},
 		check{Cap: "import-alias-uses-namespace", Contains: []string{"import * as confGeo from './conf-geo'",
 			"import ConfPoly = confGeo.ConfPoly"}},
+		check{Cap: "template-content-not-import", Flags: []string{"--implementation=1"}, Contains: []string{
+			"    export const confSnippet = `\nimport { confGone } from \"./conf-gone\";\n\n  confKept\n`\n"}},
 		check{Cap: "import-alias-kept-unfiltered", Flags: []string{"--filter-imports=false"},
 			Contains: []string{"import { confGone as ConfGoneAlias } from './conf-gone'"}},
 		check{Cap: "reexport-forms", Contains: []string{

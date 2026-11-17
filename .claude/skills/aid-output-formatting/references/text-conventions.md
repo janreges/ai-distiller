@@ -77,3 +77,15 @@ rather than this table for what is missing.
 How an import line prints also decides how the import filter reads it: the
 C++ quotes above make the filter keep those lines whatever the code uses
 (`import-filter.md`).
+
+A TypeScript namespace formats its members, then indents their lines
+(`internal/formatter/typescript_formatter.go#TypeScriptFormatter.formatNamespace`).
+The lines of a value or body kept as written are left alone: JavaScript and
+TypeScript render them with `internal/formatter/body.go#renderBodyKept` and
+`internal/formatter/es_module.go#renderValue`, which report those lines (a
+line `internal/formatter/body.go#dedentLinesKept` keeps at column 0, a blank
+line, every line after the first of a string value), and mark them in
+`internal/formatter/es_module.go#lineMarks`. So the content of a template
+literal prints as written, blank lines included; the namespace's other blank
+lines are left out. The same marks tell the import filter which lines are
+imports.

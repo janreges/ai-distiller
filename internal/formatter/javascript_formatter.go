@@ -61,6 +61,7 @@ func (f *JavaScriptFormatter) formatNode(w io.Writer, node ir.DistilledNode, ind
 
 // formatImport prints the import as written (esImportLine).
 func (f *JavaScriptFormatter) formatImport(w io.Writer, imp *ir.DistilledImport) error {
+	markImport(w)
 	fmt.Fprintln(w, esImportLine(imp))
 	return nil
 }
@@ -209,7 +210,8 @@ func (f *JavaScriptFormatter) formatFunction(w io.Writer, fn *ir.DistilledFuncti
 		if isArrow {
 			fmt.Fprint(w, " =>")
 		}
-		fmt.Fprint(w, renderBody(fn.Implementation, indentStr))
+		body, kept := renderBodyKept(fn.Implementation, indentStr)
+		writeKept(w, body, kept)
 	default:
 		fmt.Fprintf(w, " => %s\n", impl)
 	}
@@ -238,6 +240,9 @@ func (f *JavaScriptFormatter) formatField(w io.Writer, field *ir.DistilledField,
 			varType = "let"
 		}
 
+		if esIsRequire(field) {
+			markImport(w)
+		}
 		fmt.Fprintf(w, "%s%s %s", esExportPrefix(field.Modifiers), varType, field.Name)
 
 		// Add type annotation if available (from JSDoc)

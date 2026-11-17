@@ -64,6 +64,12 @@ func FilterImports(code string, language string, debugLevel int) (string, []stri
 type Source struct {
 	Path   string // the file's path, for its extension
 	HasJSX bool   // the source contains JSX
+	// ImportLines, when not nil, are the lines (from 1) the formatter
+	// printed as imports, the only ones the JavaScript filter takes for
+	// imports: a line of a printed value or body that looks like an import
+	// (in a template literal) is not one. Without it, every line that looks
+	// like an import is one.
+	ImportLines map[int]bool
 }
 
 // sourceFilter is a filter that also reads Source.

@@ -134,9 +134,9 @@ them, while a private copy in one formatter would drift away.
   through `internal/formatter/body.go#dedentLines`: the indentation the lines
   share is replaced, tabs are expanded to 4-column stops when the lines mix
   tabs and spaces so that no indentation is a prefix of all the others, and a
-  line at column 0 inside an indented body (a multi-line
-  string or heredoc) stays verbatim. C# re-indents its bodies in its own
-  `internal/formatter/csharp_formatter.go#CSharpFormatter.formatFunction`.
+  line at column 0 inside an indented body (a multi-line string or heredoc)
+  stays verbatim, in a TypeScript namespace too (`references/text-conventions.md`).
+  C# re-indents its own (`internal/formatter/csharp_formatter.go#CSharpFormatter.formatFunction`).
 - `internal/formatter/comment.go#writeCStyleComment` writes a comment
   node: `//` before each line of a line comment; `/* x */` for a one-line
   block and `/** x */` for a one-line doc; with several lines, `/*` or `/**`,

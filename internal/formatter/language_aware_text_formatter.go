@@ -107,14 +107,23 @@ func (f *LanguageAwareTextFormatter) formatDirect(w io.Writer, file *ir.Distille
 func (f *LanguageAwareTextFormatter) formatWithFiltering(w io.Writer, file *ir.DistilledFile) error {
 	var buf bytes.Buffer
 
-	// Format to buffer
-	if err := f.formatDirect(&buf, file); err != nil {
+	// Format to buffer, with the lines the formatter printed as imports
+	// marked (TypeScript and JavaScript): only those are imports to the
+	// filter, not a line of a template literal that looks like one.
+	marks := newLineMarks(&buf)
+	if err := f.formatDirect(marks, file); err != nil {
 		return err
 	}
 
 	// Apply import filtering
 	content := buf.String()
 	src := importfilter.Source{Path: file.Path}
+	if file.Language == "javascript" || file.Language == "typescript" {
+		src.ImportLines = map[int]bool{}
+		for i := range marks.imports {
+			src.ImportLines[i+1] = true
+		}
+	}
 	if ext := file.Extensions; ext != nil {
 		src.HasJSX = (ext.JavaScript != nil && ext.JavaScript.HasJSX) ||
 			(ext.TypeScript != nil && ext.TypeScript.HasJSX)

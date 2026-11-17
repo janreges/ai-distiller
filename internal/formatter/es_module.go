@@ -1,6 +1,7 @@
 package formatter
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"strings"
@@ -74,7 +75,9 @@ func writeExport(w io.Writer, exp *ir.DistilledExport, indent string) {
 		if exp.IsDefault {
 			keyword = "export default"
 		}
-		fmt.Fprint(w, indent+keyword, renderValue(exp.Implementation, indent))
+		fmt.Fprint(w, indent+keyword)
+		value, kept := renderValue(exp.Implementation, indent)
+		writeKept(w, value, kept)
 		return
 	}
 	fmt.Fprintf(w, "%s%s\n", indent, esExportLine(exp))
@@ -86,14 +89,20 @@ func writeExport(w io.Writer, exp *ir.DistilledExport, indent string) {
 // indented one level deeper, and when the first line ends with `{`, `[` or
 // `(`, a last line that starts with `}`, `]` or `)` closes it at indent. A
 // string or template literal is printed as written, its lines unmoved: they
-// are its content.
-func renderValue(impl, indent string) string {
+// are its content. It also reports which lines of the result are kept as
+// written (kept[i] for line i; line 0 continues the line of the `=`): the
+// lines of a string, and those dedentLinesKept keeps.
+func renderValue(impl, indent string) (string, []bool) {
 	if strings.HasPrefix(impl, "`") || strings.HasPrefix(impl, "'") || strings.HasPrefix(impl, `"`) {
-		return " " + impl + "\n"
+		kept := make([]bool, strings.Count(impl, "\n")+1)
+		for i := 1; i < len(kept); i++ {
+			kept[i] = true
+		}
+		return " " + impl + "\n", kept
 	}
 	raw := trimBlankEdges(strings.Split(strings.ReplaceAll(impl, "\r\n", "\n"), "\n"))
 	if len(raw) == 0 {
-		return "\n"
+		return "\n", nil
 	}
 	var b strings.Builder
 	b.WriteString(" " + strings.TrimSpace(raw[0]) + "\n")
@@ -107,13 +116,73 @@ func renderValue(impl, indent string) string {
 			closing, rest = last, rest[:len(rest)-1]
 		}
 	}
-	for _, l := range dedentLines(rest, indent+"    ") {
+	lines, kept := dedentLinesKept(rest, indent+"    ")
+	for _, l := range lines {
 		b.WriteString(l + "\n")
 	}
 	if closing != "" {
 		b.WriteString(indent + closing + "\n")
 	}
-	return b.String()
+	return b.String(), append([]bool{false}, kept...)
+}
+
+// lineMarks is a writer that counts the lines written through it and
+// remembers two kinds of line, which the TypeScript and JavaScript
+// formatters mark when they write to one:
+//
+//   - an import (markImport), the only lines the import filter takes for
+//     imports, so a line of a printed value or body that looks like one (in
+//     a template literal) stays;
+//   - a line of a printed value or body kept as written (writeKept): the
+//     content of a multi-line string and a blank line, which a namespace
+//     prints as it is instead of indenting it.
+type lineMarks struct {
+	w       io.Writer
+	line    int // the index of the line being written: the lines written so far
+	imports map[int]bool
+	kept    map[int]bool
+}
+
+func newLineMarks(w io.Writer) *lineMarks {
+	return &lineMarks{w: w, imports: map[int]bool{}, kept: map[int]bool{}}
+}
+
+func (m *lineMarks) Write(p []byte) (int, error) {
+	n, err := m.w.Write(p)
+	m.line += bytes.Count(p[:n], []byte{'\n'})
+	return n, err
+}
+
+// markImport records that the line about to be written to w is an import,
+// when w is a lineMarks.
+func markImport(w io.Writer) {
+	if m, ok := w.(*lineMarks); ok {
+		m.imports[m.line] = true
+	}
+}
+
+// writeKept writes text, which continues the line being written, and
+// records which of its lines are kept as written (kept[i] for line i of
+// text), when w is a lineMarks.
+func writeKept(w io.Writer, text string, kept []bool) {
+	if m, ok := w.(*lineMarks); ok {
+		for i, k := range kept {
+			if k {
+				m.kept[m.line+i] = true
+			}
+		}
+	}
+	_, _ = io.WriteString(w, text)
+}
+
+// esIsRequire reports whether a variable's value, as printed, is a CommonJS
+// import, `require('m')`: its line is an import for the import filter.
+func esIsRequire(field *ir.DistilledField) bool {
+	v := field.DefaultValue
+	if field.Implementation != "" {
+		v = field.Implementation
+	}
+	return strings.HasPrefix(v, "require(") && strings.HasSuffix(v, ")") && !strings.Contains(v, "\n")
 }
 
 // esExportLine returns an export statement that declares nothing as the
@@ -217,7 +286,9 @@ func esSpecifier(sym ir.ImportedSymbol) string {
 func writeInitializer(w io.Writer, field *ir.DistilledField, indent string) {
 	switch {
 	case field.Implementation != "":
-		fmt.Fprint(w, " =", renderValue(field.Implementation, indent))
+		fmt.Fprint(w, " =")
+		value, kept := renderValue(field.Implementation, indent)
+		writeKept(w, value, kept)
 	case field.DefaultValue != "":
 		fmt.Fprintf(w, " = %s\n", field.DefaultValue)
 	default:

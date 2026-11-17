@@ -123,6 +123,12 @@ export function confAbove(x: ConfAbove, p: ConfPoly): void {}
 export namespace ConfLate {
     import ConfLateAlias = confNs.ConfLateInner;
     export const confLate: ConfLateAlias = 1;
+    // A template literal's content: not an import, and not indented.
+    export const confSnippet = `
+import { confGone } from "./conf-gone";
+
+  confKept
+`;
 }
 export const confPolicies = {
     confCanEdit: (confU: string) => true,

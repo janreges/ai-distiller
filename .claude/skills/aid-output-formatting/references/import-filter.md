@@ -4,8 +4,9 @@
 formatted text of one file, with regular expressions: it does not parse the
 code and never sees the IR. So whether an import survives depends on what the
 text formatter printed, not on what the source uses. The one exception is
-`internal/importfilter/filter.go#Source`: the file's path and whether its
-source has JSX, which the formatter passes along.
+`internal/importfilter/filter.go#Source`: the file's path, whether its
+source has JSX and, for JavaScript and TypeScript, which lines the formatter
+printed as imports, which the formatter passes along.
 
 ## When it runs
 
@@ -20,8 +21,10 @@ source has JSX, which the formatter passes along.
 - `internal/formatter/language_aware_text_formatter.go#LanguageAwareTextFormatter.formatWithFiltering`
   renders one file into a buffer and calls
   `internal/importfilter/filter.go#FilterImportsOf` with the file's language
-  and its `Source` (the path, and `HasJSX` from the file's
-  `Extensions.JavaScript` or `Extensions.TypeScript`).
+  and its `Source` (the path, `HasJSX` from the file's
+  `Extensions.JavaScript` or `Extensions.TypeScript`, and for JavaScript and
+  TypeScript `ImportLines`, the lines the formatter marked as imports
+  through `internal/formatter/es_module.go#lineMarks`).
   In a directory run each `<file>` block is filtered on its own. A language
   without a registered filter gets its text back unchanged; a filter error
   writes the unfiltered text.
@@ -72,6 +75,16 @@ JavaScript and TypeScript search on their own too
 (`internal/importfilter/javascript_filter.go#jsSearchLines`,
 `internal/importfilter/javascript_filter.go#jsNameUsed`):
 
+- only the lines the formatter printed as imports are imports: the
+  formatters mark them (`internal/formatter/es_module.go#markImport`), an
+  import statement and a top-level variable whose value is `require(...)`
+  (`internal/formatter/es_module.go#esIsRequire`), also in a namespace, and
+  `internal/importfilter/javascript_filter.go#JavaScriptFilter.parseImports`
+  reads only those. A line of a printed value or body that looks like an
+  import (the content of a template literal with `--implementation=1`) is
+  neither removed nor taken for an import, and a name in it counts as used.
+  Called without `ImportLines` (`FilterUnusedImports`), the filter takes
+  every line that looks like an import for one.
 - every line that is not an import statement, wherever it is. An
   import-looking line further down (an `import G = ns.H` in a namespace, an
   import in a `declare module`, a `require(...)` in a printed body) does not

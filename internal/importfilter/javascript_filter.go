@@ -34,7 +34,7 @@ func (f *JavaScriptFilter) filterSource(code string, src Source, debugLevel int)
 	f.LogDebug(debugLevel, 2, "Code length: %d bytes", len(code))
 
 	// Parse imports
-	imports, err := f.parseImports(code, debugLevel)
+	imports, err := f.parseImports(code, src.ImportLines, debugLevel)
 	if err != nil {
 		return code, nil, err
 	}
@@ -157,8 +157,9 @@ func jsNameUsed(text, name string) bool {
 	return regexp.MustCompile(`(?m)(^|[^\w$])` + regexp.QuoteMeta(name) + `($|[^\w$])`).MatchString(text)
 }
 
-// parseImports extracts import statements from JavaScript/TypeScript code
-func (f *JavaScriptFilter) parseImports(code string, debugLevel int) ([]ImportStatement, error) {
+// parseImports extracts import statements from JavaScript/TypeScript code:
+// only from the lines in only (from 1) when it is not nil.
+func (f *JavaScriptFilter) parseImports(code string, only map[int]bool, debugLevel int) ([]ImportStatement, error) {
 	var imports []ImportStatement
 	lines := strings.Split(code, "\n")
 
@@ -191,6 +192,12 @@ func (f *JavaScriptFilter) parseImports(code string, debugLevel int) ([]ImportSt
 	for i < len(lines) {
 		line := lines[i]
 		trimmed := strings.TrimSpace(line)
+
+		// Not a line the formatter printed as an import
+		if only != nil && !only[i+1] {
+			i++
+			continue
+		}
 
 		// Skip file tags
 		if strings.HasPrefix(trimmed, "<file") || strings.HasPrefix(trimmed, "</file>") {

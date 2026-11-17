@@ -69,7 +69,10 @@ func (f *TypeScriptFormatter) formatNode(w io.Writer, node ir.DistilledNode, ind
 
 // formatNamespace prints `namespace X {`, `declare module "x" {` or
 // `declare global {`, after `export` and `declare` as written, and the
-// members indented one level deeper than the namespace itself.
+// members indented one level deeper than the namespace itself. A line of a
+// value or body kept as written (lineMarks) prints as it is, the content of
+// a template literal unmoved; other blank lines are left out. The import
+// lines stay marked for the import filter.
 func (f *TypeScriptFormatter) formatNamespace(w io.Writer, pkg *ir.DistilledPackage, indent int) error {
 	pad := strings.Repeat("    ", indent)
 	head := esExportPrefix(pkg.Modifiers)
@@ -86,13 +89,25 @@ func (f *TypeScriptFormatter) formatNamespace(w io.Writer, pkg *ir.DistilledPack
 	}
 	fmt.Fprintf(w, "%s%s {\n", pad, head)
 	var buf strings.Builder
+	members := newLineMarks(&buf)
 	for _, child := range pkg.Children {
-		if err := f.FormatNode(&buf, child, 0); err != nil {
+		if err := f.FormatNode(members, child, 0); err != nil {
 			return err
 		}
 	}
-	for _, line := range strings.Split(buf.String(), "\n") {
-		if line != "" {
+	outer, _ := w.(*lineMarks)
+	for i, line := range strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n") {
+		switch {
+		case members.kept[i]:
+			if outer != nil {
+				outer.kept[outer.line] = true
+			}
+			fmt.Fprintln(w, line)
+		case line == "":
+		default:
+			if members.imports[i] {
+				markImport(w)
+			}
 			fmt.Fprintf(w, "%s    %s\n", pad, line)
 		}
 	}
@@ -102,6 +117,7 @@ func (f *TypeScriptFormatter) formatNamespace(w io.Writer, pkg *ir.DistilledPack
 
 // formatImport prints the import as written (esImportLine).
 func (f *TypeScriptFormatter) formatImport(w io.Writer, imp *ir.DistilledImport) error {
+	markImport(w)
 	fmt.Fprintln(w, esImportLine(imp))
 	return nil
 }
@@ -286,7 +302,8 @@ func (f *TypeScriptFormatter) formatFunction(w io.Writer, fn *ir.DistilledFuncti
 		if indent == 0 && declKeyword != "" {
 			fmt.Fprint(w, " =>")
 		}
-		fmt.Fprint(w, renderBody(fn.Implementation, indentStr))
+		body, kept := renderBodyKept(fn.Implementation, indentStr)
+		writeKept(w, body, kept)
 	default:
 		fmt.Fprintf(w, " => %s\n", impl)
 	}
@@ -356,6 +373,9 @@ func (f *TypeScriptFormatter) formatField(w io.Writer, field *ir.DistilledField,
 			varType = "let"
 		}
 
+		if esIsRequire(field) {
+			markImport(w)
+		}
 		fmt.Fprintf(w, "%s%s %s", esExportPrefix(field.Modifiers), varType, field.Name)
 		if field.Type != nil && field.Type.Name != "" {
 			fmt.Fprintf(w, ": %s", field.Type.Name)

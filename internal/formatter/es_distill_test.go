@@ -450,3 +450,68 @@ func TestESClassFieldNameAsWritten(t *testing.T) {
 	assert.Equal(t, []string{"", "class Q {", "    public 'quoted-key' = 4", "    public [computed] = 5", "    public 123 = 6", "    public obs = 3", "}"},
 		distillES(t, "f3.ts", src, esAll))
 }
+
+// The import filter takes for imports only the lines the formatter printed
+// as imports (and a `require(...)` variable): a line of a template literal
+// that looks like an import stays, with --implementation=1, in a value or a
+// body. In a namespace the content of a template literal prints unchanged,
+// its blank lines too, while the namespace indents its members.
+func TestESTemplateContentIsNotAnImport(t *testing.T) {
+	tpl := "export const snippet = `\nimport { z } from \"zod\";\nimport React from 'react'\nconst schema = z.string();\n`;\n" +
+		"export function f() {\n  return 1;\n}\n"
+	assert.Equal(t, []string{
+		"export const snippet = `",
+		"import { z } from \"zod\";",
+		"import React from 'react'",
+		"const schema = z.string();",
+		"`",
+		"export function f() {",
+		"    return 1;",
+		"}",
+	}, distillES(t, "tpl.ts", tpl, esImpl))
+	tpl2 := "export function g() {\n  return `\nimport React from 'react'\nconst x = 1;\n`;\n}\n"
+	assert.Equal(t, []string{
+		"export function g() {",
+		"    return `",
+		"import React from 'react'",
+		"const x = 1;",
+		"`;",
+		"}",
+	}, distillES(t, "tpl2.ts", tpl2, esImpl))
+
+	ns := "import { unused } from 'u';\nconst fs = require('fs');\nexport namespace N {\n" +
+		"  export const snippet = `\nimport { z } from \"zod\";\n\nimport React from 'react'\n    indented\n`;\n" +
+		"  export function g() {\n    const a = 1;\n\n    return `\nimport React from 'react'\n\nconst x = 1;\n`;\n  }\n" +
+		"  export namespace M {\n    import G = ns.H;\n    export const t = `\nimport X from 'x'\n`;\n  }\n}\n"
+	assert.Equal(t, []string{
+		"export namespace N {",
+		"    export const snippet = `",
+		"import { z } from \"zod\";",
+		"",
+		"import React from 'react'",
+		"    indented",
+		"`",
+		"    export function g() {",
+		"        const a = 1;",
+		"",
+		"        return `",
+		"import React from 'react'",
+		"",
+		"const x = 1;",
+		"`;",
+		"    }",
+		"    export namespace M {",
+		"        export const t = `",
+		"import X from 'x'",
+		"`",
+		"    }",
+		"}",
+	}, distillES(t, "ns.ts", ns, esImpl))
+	// Unused imports still go: at the top, a `require(...)` variable, and in
+	// a namespace (above).
+	req := "const fs = require('fs');\nconst { join } = require('path');\nexport function f(a) { return join(a); }\n"
+	assert.Equal(t, []string{
+		"const { join } = require('path')",
+		"export function f(a) { return join(a); }",
+	}, distillES(t, "req.js", req, esImpl))
+}

@@ -411,6 +411,24 @@ func TestJavaScriptFilterKeepsReactForJSX(t *testing.T) {
 	}
 }
 
+// With the lines the formatter printed as imports (Source.ImportLines), only
+// those are imports: a line of a template literal that looks like one stays,
+// and a name in it counts as used. Without them every import-looking line is
+// one.
+func TestJavaScriptFilterOnlyMarkedImportLines(t *testing.T) {
+	code := "<file path=\"x.ts\">\nimport { gone } from './gone'\nimport { kept } from './kept'\n" +
+		"export const s = `\nimport React from 'react'\nkept(z)\n`\n</file>"
+	filtered, removed, err := FilterImportsOf(code, "typescript", 0, Source{Path: "x.ts", ImportLines: map[int]bool{2: true, 3: true}})
+	require.NoError(t, err)
+	assert.Equal(t, "<file path=\"x.ts\">\nimport { kept } from './kept'\n"+
+		"export const s = `\nimport React from 'react'\nkept(z)\n`\n</file>", filtered)
+	assert.Equal(t, []string{"import { gone } from './gone'"}, removed)
+	// Unmarked: the template's line is taken for an unused import.
+	filtered, _, err = FilterImportsOf(code, "typescript", 0, Source{Path: "x.ts"})
+	require.NoError(t, err)
+	assert.NotContains(t, filtered, "import React from 'react'")
+}
+
 func TestSearchForUsage(t *testing.T) {
 	base := NewBaseFilter("test")
 
