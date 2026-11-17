@@ -158,6 +158,24 @@ func TestGoFormatter_MultiNameSpecs(t *testing.T) {
 		&ir.DistilledField{BaseNode: at(4, 2, 6), Name: "M", Modifiers: final, Spec: repeated, DeclGroup: group}))
 }
 
+func TestGoFormatter_RepeatsHidden(t *testing.T) {
+	at := func(line, col, endCol int) ir.BaseNode {
+		return ir.BaseNode{Location: ir.Location{StartLine: line, StartColumn: col, EndLine: line, EndColumn: endCol}}
+	}
+	final := []ir.Modifier{ir.ModifierFinal}
+	group := &ir.Location{StartLine: 3, StartColumn: 1, EndLine: 7, EndColumn: 2}
+	kind := &ir.TypeRef{Name: "Kind"}
+	var b strings.Builder
+	// A const that repeats a hidden spec using iota says so, before the
+	// comment at the end of its line
+	require.NoError(t, NewGoFormatter().(SiblingFormatter).FormatNodes(&b, []ir.DistilledNode{
+		&ir.DistilledField{BaseNode: at(4, 2, 18), Name: "KindA", Type: kind, Modifiers: final, DefaultValue: "iota", DeclGroup: group},
+		&ir.DistilledComment{BaseNode: at(6, 8, 20), Text: "the third", Format: ir.CommentLine},
+		&ir.DistilledField{BaseNode: at(6, 2, 7), Name: "KindC", Type: kind, Modifiers: final, RepeatsHidden: true, DeclGroup: group},
+	}, 0))
+	assert.Equal(t, "\nconst (\n\tKindA Kind = iota\n\tKindC Kind // repeats a hidden spec // the third\n)\n", b.String())
+}
+
 func TestGoFormatter_StructTags(t *testing.T) {
 	var b strings.Builder
 	file := goTaggedStructFile()

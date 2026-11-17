@@ -293,14 +293,22 @@ var fixtures = []fixture{
 		check{Cap: "const-group-comments-in-place", Flags: []string{"--comments=1", "--internal=1"}, Contains: []string{
 			"\nconst (\n\tConfFirst = iota // CONF_IOTA_NOTE\n\tConfSecond\n)\n",
 			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t_ ConfLevel = iota\n\t// CONF_SPEC_DOC\n\tConfLow\n\tConfHigh\n\t// CONF_GROUP_END\n)\n"}},
-		// A const that repeats a hidden spec takes its type, as in go doc.
-		check{Cap: "const-group-hidden-spec-type", Contains: []string{"const (\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel\n\tConfHigh\n)\n"}},
+		// The first const left that repeats a hidden spec does not read as
+		// repeating the spec printed before it: it takes the hidden spec's
+		// type, as in go doc, and its value, unless that uses iota, which
+		// counts the hidden specs too; then a comment says so.
+		check{Cap: "const-group-hidden-spec-type", Contains: []string{
+			"const (\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel // repeats a hidden spec\n\tConfHigh\n)\n"}},
+		check{Cap: "const-group-hidden-spec-value", Contains: []string{
+			"\nconst (\n\tConfKindA ConfLevel = iota\n\tConfKindC = 7\n\tConfKindE ConfLevel // repeats a hidden spec\n)\n"}},
+		check{Cap: "const-group-hidden-spec-as-written", Flags: []string{"--internal=1"}, Contains: []string{
+			"\nconst (\n\tConfKindA ConfLevel = iota\n\tconfKindB = 7\n\tConfKindC\n\tconfKindD ConfLevel = iota * 10\n\tConfKindE\n)\n"}},
 		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"},
 			NotContains: []string{"CONF_GROUP_OPEN_NOTE"}},
 		// The comment after "const (" on its line stays in the group with
 		// its doc when the first spec, right below it, is hidden.
 		check{Cap: "const-group-open-note-with-hidden-first-spec", Flags: []string{"--comments=1"}, Contains: []string{
-			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel\n"}},
+			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel // repeats a hidden spec\n"}},
 		// A spec with several names prints on one line, as written; a
 		// hidden name prints as _ in a const and in a var assigned from one
 		// call, as go doc prints it, and is left out of any other var with

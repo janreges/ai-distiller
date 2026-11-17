@@ -19,7 +19,10 @@ const ( // in order of rights
 	roleRoot
 
 	// RoleAdmin can do anything.
-	RoleAdmin = 99
+	RoleAdmin       = 99
+	roleBanned Role = -1
+	// RoleBlocked is a ban by another name.
+	RoleBlocked
 )
 
 // The errors of NewUser.

@@ -71,39 +71,38 @@ func TestProcessWithOptions_ConstGroupWithHiddenSpecs(t *testing.T) {
 		"\tx = 1\n\n" +
 		"\t// a note\n" +
 		")\n"
-	run := func(opts processor.ProcessOptions) (types map[string]string, docs []string) {
+	run := func(opts processor.ProcessOptions) (consts map[string]string, docs []string) {
 		file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "p.go", opts)
 		require.NoError(t, err)
-		types = map[string]string{}
+		consts = map[string]string{}
 		for _, node := range file.Children {
 			switch n := node.(type) {
 			case *ir.DistilledField:
-				types[n.Name] = ""
-				if n.Type != nil {
-					types[n.Name] = n.Type.Name
-				}
+				consts[n.Name] = constLine(n)
 			case *ir.DistilledComment:
 				docs = append(docs, n.Text)
 			}
 		}
-		return types, docs
+		return consts, docs
 	}
 	public := processor.ProcessOptions{IncludeDocstrings: true, IncludeFields: true, IncludeMethods: true}
 
-	// A const that repeats a hidden spec takes the hidden spec's type, as
-	// in go doc; one after a shown spec, or after an untyped hidden one,
-	// stays as written. The group's doc stays while a spec of it is left.
-	types, docs := run(public)
-	assert.Equal(t, map[string]string{"KindA": "Kind", "KindB": "", "KindD": "", "KindG": "Kind"}, types)
+	// The first const left that repeats a hidden spec takes the hidden
+	// spec's type, as in go doc, and its value, unless that uses iota:
+	// then it is marked; one after a const left stays as written. The
+	// group's doc stays while a spec of it is left.
+	consts, docs := run(public)
+	assert.Equal(t, map[string]string{"KindA": "Kind repeats", "KindB": "", "KindD": "= 7", "KindG": "Kind = 9"}, consts)
 	assert.Equal(t, []string{"Kinds of things."}, docs)
 
 	// Nothing is hidden: everything as written
 	all := public
 	all.IncludePrivate, all.RemovePrivateOnly = true, false
-	types, docs = run(all)
-	assert.Equal(t, "Kind", types["_"])
-	assert.Equal(t, "", types["KindA"])
-	assert.Equal(t, "", types["KindG"])
+	consts, docs = run(all)
+	assert.Equal(t, "Kind = iota", consts["_"])
+	assert.Equal(t, "", consts["KindA"])
+	assert.Equal(t, "", consts["KindD"])
+	assert.Equal(t, "", consts["KindG"])
 	assert.Equal(t, []string{"Kinds of things.", "Hidden ones."}, docs)
 
 	// --docstrings=0 keeps no doc
@@ -118,6 +117,50 @@ func TestProcessWithOptions_ConstGroupWithHiddenSpecs(t *testing.T) {
 	comments.IncludeComments = true
 	_, docs = run(comments)
 	assert.Equal(t, []string{"Kinds of things.", "a note"}, docs)
+}
+
+// constLine is what a const has besides its name: its type, its value
+// after =, and "repeats" when it repeats a hidden spec using iota.
+func constLine(f *ir.DistilledField) string {
+	var parts []string
+	if f.Type != nil {
+		parts = append(parts, f.Type.Name)
+	}
+	if f.DefaultValue != "" {
+		parts = append(parts, "= "+f.DefaultValue)
+	}
+	if f.RepeatsHidden {
+		parts = append(parts, "repeats")
+	}
+	return strings.Join(parts, " ")
+}
+
+func TestProcessWithOptions_ConstRepeatsHiddenSpec(t *testing.T) {
+	consts := func(src string) map[string]string {
+		file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "k.go",
+			processor.ProcessOptions{IncludeFields: true, IncludeMethods: true})
+		require.NoError(t, err)
+		got := map[string]string{}
+		for _, node := range file.Children {
+			if f, ok := node.(*ir.DistilledField); ok {
+				got[f.Name] = constLine(f)
+				if f.Spec != nil {
+					got[f.Name] += " " + strings.Join(f.Spec.Names, ",") + " = " + strings.Join(f.Spec.Values, ",")
+				}
+			}
+		}
+		return got
+	}
+
+	// The reviewer's input: KindC is an untyped 7, not KindA's iota
+	assert.Equal(t, map[string]string{"KindA": "Kind = iota", "KindC": "= 7"},
+		consts("package k\n\ntype Kind int\n\nconst (\n\tKindA Kind = iota\n\tkindB = 7\n\tKindC\n)\n"))
+
+	// Specs with several names: the values per place, or the mark
+	assert.Equal(t, map[string]string{"X": "repeats X,_ = ", "W": " _,W = "},
+		consts("package m\n\nconst (\n\t_, _ = iota, iota\n\tX, y\n\tz, W\n)\n"))
+	assert.Equal(t, map[string]string{"P": "= 1 P,_ = 1,2"},
+		consts("package m\n\nconst (\n\tp, q = 1, 2\n\tP, r\n)\n"))
 }
 
 func TestProcessWithOptions_GroupOpeningComment(t *testing.T) {

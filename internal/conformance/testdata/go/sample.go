@@ -120,6 +120,14 @@ const ( // CONF_GROUP_OPEN_NOTE
 	// CONF_GROUP_END
 )
 
+const (
+	ConfKindA ConfLevel = iota
+	confKindB           = 7
+	ConfKindC
+	confKindD ConfLevel = iota * 10
+	ConfKindE
+)
+
 var ConfHead, confTail = confSplit()
 
 const ConfX, ConfY = 1, 2

@@ -595,6 +595,10 @@ func (f *GoFormatter) formatField(w io.Writer, field *ir.DistilledField, indent 
 	if field.DefaultValue != "" {
 		line += " = " + field.DefaultValue
 	}
+	if field.RepeatsHidden {
+		// Its value, from iota, is no expression printed before it
+		line += " // repeats a hidden spec"
+	}
 	if f.group != nil {
 		fmt.Fprintf(w, "%s%s\n", indent, line)
 		return nil

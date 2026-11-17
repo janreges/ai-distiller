@@ -396,6 +396,10 @@ func (f *JSONStructuredFormatter) fieldToStructured(n *ir.DistilledField) map[st
 		field["spec"] = n.Spec
 	}
 
+	if n.RepeatsHidden {
+		field["repeats_hidden"] = true
+	}
+
 	if n.Implementation != "" {
 		if f.options.Compact {
 			field["has_implementation"] = true

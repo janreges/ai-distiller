@@ -3,6 +3,8 @@ package golang
 import (
 	"context"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"io"
 	"slices"
 
@@ -69,9 +71,11 @@ func (p *Processor) ProcessWithOptions(ctx context.Context, reader io.Reader, fi
 		s := stripper.New(stripperOpts)
 		stripped := result.Accept(s)
 		if strippedFile, ok := stripped.(*ir.DistilledFile); ok {
-			keepConstTypes(result, strippedFile)
 			keepGroupDocs(result, strippedFile, s)
 			keepSpecComments(result, strippedFile, s)
+			// After keepSpecComments, which ties a name left to its spec by
+			// the Spec they share; this one may give it a copy
+			keepRepeatedConsts(result, strippedFile)
 			hideSpecNames(strippedFile)
 			// Dump stripped IR at trace level
 			debug.Lazy(ctx, debug.LevelTrace, func(d debug.Debugger) {
@@ -234,13 +238,17 @@ func hideSpecNames(stripped *ir.DistilledFile) {
 	}
 }
 
-// keepConstTypes gives a const of a group that repeats the expression of a
-// spec the stripper removed (a const without a type or value: `PEMCipherDES`
-// after a hidden `_ PEMCipher = iota`) the type of that spec, as go doc
-// does (go/doc's filterSpecList), so that the type is not lost with the
-// hidden spec: it prints `PEMCipherDES PEMCipher`. original is the file
+// keepRepeatedConsts mends the first const left of a group that repeats
+// the expressions of a spec the stripper removed (a const spec without a
+// type or values: KindC in `KindA Kind = iota; kindB = 7; KindC`), which
+// would read as repeating the spec printed before it. It takes the removed
+// spec's type, as go doc gives it (go/doc's filterSpecList), and its values
+// (`KindC = 7`), unless they use iota, which counts the specs of the
+// source, hidden ones included: then it is marked RepeatsHidden instead
+// (`KindA Kind // repeats a hidden spec` after a hidden `_ Kind = iota`).
+// The consts left after it repeat it as written. original is the file
 // before stripping, stripped after; only the kept copies change.
-func keepConstTypes(original, stripped *ir.DistilledFile) {
+func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
 	kept := make(map[ir.Location]*ir.DistilledField)
 	for _, node := range stripped.Children {
 		if field, ok := node.(*ir.DistilledField); ok && field.DeclGroup != nil {
@@ -248,29 +256,101 @@ func keepConstTypes(original, stripped *ir.DistilledFile) {
 		}
 	}
 	var group *ir.Location
-	var prevType *ir.TypeRef // the type a removed spec passes on
-	for _, node := range original.Children {
+	var repeated []*ir.DistilledField // the spec with values the next specs repeat
+	removed := false                  // it is removed, and no spec was left since
+	for _, spec := range constSpecs(original.Children) {
+		first := spec[0]
+		if group == nil || *group != *first.DeclGroup {
+			group, repeated, removed = first.DeclGroup, nil, false
+		}
+		var left []*ir.DistilledField
+		for _, field := range spec {
+			if shown, ok := kept[field.Location]; ok {
+				left = append(left, shown)
+			}
+		}
+		if values := specValues(spec); len(values) > 0 {
+			repeated, removed = spec, len(left) == 0
+			continue
+		}
+		if len(left) == 0 || !removed || repeated == nil {
+			continue
+		}
+		removed = false
+		values := specValues(repeated)
+		iota := usesIota(values)
+		var multi *ir.DeclSpec // the copy of the Spec of a multi-name one
+		if !iota && first.Spec != nil {
+			multi = &ir.DeclSpec{Names: first.Spec.Names, Values: values}
+		}
+		for k, field := range spec {
+			shown, ok := kept[field.Location]
+			if !ok {
+				continue
+			}
+			if typ := repeated[0].Type; typ != nil {
+				shown.Type = &ir.TypeRef{Name: typ.Name}
+			}
+			switch {
+			case iota:
+				shown.RepeatsHidden = true
+			case k < len(values):
+				shown.DefaultValue = values[k]
+			}
+			if multi != nil {
+				shown.Spec = multi
+			}
+		}
+	}
+}
+
+// constSpecs returns the specs of the consts of groups among nodes, in
+// order, each as the fields of its names.
+func constSpecs(nodes []ir.DistilledNode) [][]*ir.DistilledField {
+	var specs [][]*ir.DistilledField
+	for _, node := range nodes {
 		field, ok := node.(*ir.DistilledField)
 		if !ok || field.DeclGroup == nil || !slices.Contains(field.Modifiers, ir.ModifierFinal) {
 			continue
 		}
-		if group == nil || *group != *field.DeclGroup {
-			group, prevType = field.DeclGroup, nil
-		}
-		implicit := field.Type == nil && field.DefaultValue == ""
-		typ := field.Type
-		if implicit && prevType != nil {
-			typ = prevType
-		}
-		if shown, ok := kept[field.Location]; ok {
-			if implicit && typ != nil {
-				shown.Type = &ir.TypeRef{Name: typ.Name}
-			}
-			prevType = nil
+		if n := len(specs); n > 0 && field.Spec != nil && specs[n-1][0].Spec == field.Spec {
+			specs[n-1] = append(specs[n-1], field)
 		} else {
-			prevType = typ
+			specs = append(specs, []*ir.DistilledField{field})
 		}
 	}
+	return specs
+}
+
+// specValues returns the values of the spec whose names' fields spec
+// holds, as written: none for a const that repeats the spec before it.
+func specValues(spec []*ir.DistilledField) []string {
+	if spec[0].Spec != nil {
+		return spec[0].Spec.Values
+	}
+	if spec[0].DefaultValue != "" {
+		return []string{spec[0].DefaultValue}
+	}
+	return nil
+}
+
+// usesIota reports whether one of the expressions uses iota.
+func usesIota(values []string) bool {
+	for _, value := range values {
+		fset := token.NewFileSet()
+		var s scanner.Scanner
+		s.Init(fset.AddFile("", fset.Base(), len(value)), []byte(value), nil, 0)
+		for {
+			_, tok, lit := s.Scan()
+			if tok == token.EOF {
+				break
+			}
+			if tok == token.IDENT && lit == "iota" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // keepGroupDocs puts back the doc of a const or var group whose first spec

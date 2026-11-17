@@ -577,6 +577,14 @@ func TestXMLFormatter_Spec(t *testing.T) {
 	assert.Equal(t, []string{"f(1, 2)", "g(3)"}, doc.Fields[0].Spec.Values)
 }
 
+func TestXMLFormatter_RepeatsHidden(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goRepeatsHiddenFile()))
+	out := buf.String()
+	assert.Contains(t, out, `<field name="KindA" visibility="public" modifiers="final" type="Kind" default="iota"/>`)
+	assert.Contains(t, out, `<field name="KindC" visibility="public" modifiers="final" type="Kind" repeats_hidden="true"/>`)
+}
+
 func TestXMLFormatter_DeclGroup(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goDeclGroupFile()))

@@ -7,10 +7,12 @@ type Role int
 // The roles; the zero value is no role.
 const (
 	// RoleReader can read.
-	RoleReader Role
+	RoleReader Role // repeats a hidden spec
 	RoleWriter
 	// RoleAdmin can do anything.
 	RoleAdmin = 99
+	// RoleBlocked is a ban by another name.
+	RoleBlocked Role = -1
 )
 
 // The errors of NewUser.

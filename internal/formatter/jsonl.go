@@ -228,6 +228,9 @@ func (f *JSONLFormatter) nodeToJSON(filePath string, node ir.DistilledNode, path
 		if n.Spec != nil {
 			obj["spec"] = n.Spec
 		}
+		if n.RepeatsHidden {
+			obj["repeats_hidden"] = true
+		}
 		if n.Implementation != "" && f.options.Compact {
 			obj["has_implementation"] = true
 		} else if n.Implementation != "" {

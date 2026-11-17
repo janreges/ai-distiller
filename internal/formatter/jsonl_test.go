@@ -653,6 +653,30 @@ func goDeclGroupFile() *ir.DistilledFile {
 	}
 }
 
+// goRepeatsHiddenFile has KindC, which repeats a hidden spec using iota,
+// after KindA.
+func goRepeatsHiddenFile() *ir.DistilledFile {
+	final := []ir.Modifier{ir.ModifierFinal}
+	kind := &ir.TypeRef{Name: "Kind"}
+	return &ir.DistilledFile{
+		Path:     "kinds.go",
+		Language: "go",
+		Children: []ir.DistilledNode{
+			&ir.DistilledField{Name: "KindA", Visibility: ir.VisibilityPublic, Modifiers: final, Type: kind, DefaultValue: "iota"},
+			&ir.DistilledField{Name: "KindC", Visibility: ir.VisibilityPublic, Modifiers: final, Type: kind, RepeatsHidden: true},
+		},
+	}
+}
+
+func TestJSONLFormatter_RepeatsHidden(t *testing.T) {
+	var buf bytes.Buffer
+	require.NoError(t, NewJSONLFormatter(Options{}).Format(&buf, goRepeatsHiddenFile()))
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	require.Len(t, lines, 3)
+	assert.NotContains(t, lines[1], "repeats_hidden")
+	assert.Contains(t, lines[2], `"repeats_hidden":true`)
+}
+
 // goDeclGroupWant is the decl_group of each name of goDeclGroupFile.
 var goDeclGroupWant = map[string]interface{}{"A": "3:1", "B": "3:1", "C": "6:5", "Lone": nil}
 

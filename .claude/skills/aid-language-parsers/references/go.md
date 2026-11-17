@@ -85,10 +85,15 @@
   unless `--comments=0` or `--docstrings=0`
   (`internal/language/golang/processor.go#keepSpecComments`). It also
   mends two things the stripper loses with
-  a hidden spec of a group: a const that repeats a removed spec's expression
-  (no type, no value) takes that spec's type, as go doc does
-  (`internal/language/golang/processor.go#keepConstTypes`: `_ Kind = iota`
-  hidden, `KindA` gets `Kind`), and the group's doc and the comment after
+  a hidden spec of a group: the first const left that repeats a removed
+  spec's expressions (no type, no values), which would read as repeating
+  the spec printed before it, takes that spec's type, as go doc does, and
+  its values (`KindC = 7` of `KindA Kind = iota; kindB = 7; KindC`), or,
+  when they use `iota`, which counts the removed specs too, the type and
+  `RepeatsHidden` (`KindA Kind // repeats a hidden spec` of
+  `_ Kind = iota; KindA`;
+  `internal/language/golang/processor.go#keepRepeatedConsts`), and the
+  group's doc and the comment after
   `const (` on its line, which the stripper drops with a removed first spec,
   go back before the first node of the group left, unless `--docstrings=0`
   or `--comments=0` (`internal/language/golang/processor.go#keepGroupDocs`).
