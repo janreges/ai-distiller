@@ -127,6 +127,14 @@ export namespace ConfLate {
 export const confPolicies = {
     confCanEdit: (confU: string) => true,
 };
+// Only a line break separates these statements (ASI): a body that spans
+// lines is never joined.
+export const confCounter = {
+    confInc() {
+        this.confN++
+        this.confSave()
+    },
+};
 export const confHandlers = [
     confHttp.get("/conf/with/a/path/long/enough/to/pass/the/value/cap/once/joined", confHandler),
 ];

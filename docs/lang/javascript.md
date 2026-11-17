@@ -77,7 +77,11 @@ A variable's value prints as written when it is on one line and at most 80
 characters long. A value written over several lines prints joined on one line
 when its line breaks are only layout and the joined value fits 80 characters;
 when it does not fit, the bodies of the functions in it are left out, as in a
-signature. A value that still does not fit, or that holds a comment or a
+signature. A function body that spans lines is always left out
+(`{ get value() }`), and a class body that spans lines reads `{...}`: only a
+line break may separate their statements, and joining them would change what
+they say (`return` followed by a line break returns nothing). A value that
+still does not fit, or that holds a comment or a
 string or template spanning lines, prints a placeholder of its kind, so the
 reader still sees that the variable has a value and what it is.
 `--implementation=1` prints the whole value. A class field follows the same

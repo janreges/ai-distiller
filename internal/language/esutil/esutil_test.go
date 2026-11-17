@@ -100,6 +100,17 @@ func TestValue(t *testing.T) {
 		{"const a = z\n  .object({\n    name: z.string(),\n  })\n  .strict();", "z.object({ name: z.string() }).strict()", true},
 		{"const a = cond\n  ? 1\n  : 2;", "cond ? 1 : 2", true},
 		{"const a = {\n  on: () => go(1),\n};", "{ on: () => go(1) }", true},
+		{"const a = {\n  get v() { return 1 },\n};", "{ get v() { return 1 } }", true},
+		// A body that spans lines is left out: only a line break separates
+		// its statements (by ASI `return\n this.v` returns nothing); a class
+		// body that spans lines reads {...}.
+		{"const a = {\n  get value() {\n    return\n      this.v\n  },\n};", "{ get value() }", true},
+		{"const a = {\n  inc() {\n    this.n++\n    this.save()\n  },\n};", "{ inc() }", true},
+		{"const a = class {\n  a = 1\n  b = 2\n};", "class {...}", true},
+		{"const a = class extends Base {\n  x = 1;\n};", "class extends Base {...}", true},
+		{"const a = {\n  K: class { a = 1; b = 2 },\n};", "{ K: class { a = 1; b = 2 } }", true},
+		{"const a = (() => {\n  const x = 1\n  return x\n})();", "(())()", true},
+		{"const a = [\n  (x) =>\n    x + 1,\n];", "[(x)]", true},
 		{"const a = {\n  a,\n  ...rest,\n};", "{ a, ...rest }", true},
 		{"const a = (\n  <A b=\"c\" />\n);", `(<A b="c" />)`, true},
 		// A line break between JSX children is no whitespace in JSX.

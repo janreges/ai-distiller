@@ -44,9 +44,13 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //   - joined on one line, when its line breaks are only layout (it holds no
 //     comment, and no string, template or other literal whose content holds
 //     a line break) and the joined value is at most MaxValueLen long: first
-//     with the bodies of the functions in it as written, then, when that is
-//     too long, with them left out as in a Signature
-//     (`{ Articles, Auth, setToken: (_token) }`);
+//     with the bodies of the functions in it that are written on one line
+//     as written, then, when that is too long, with them left out as in a
+//     Signature (`{ Articles, Auth, setToken: (_token) }`). A function body
+//     that spans lines is always left out (`{ get value() }`), and a class
+//     body that spans lines reads {...} (`class {...}`): only a line break
+//     may separate their statements and members, and joining them would
+//     change what they say (`return\n x` returns nothing);
 //   - else its Placeholder.
 //
 // The work is linear in the size of the value: joining stops as soon as the
@@ -339,7 +343,8 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 // with the body of every function in it left out: an arrow function keeps
 // its `async`, type parameters, parameters (a lone parameter written without
 // parentheses gets them: `x => x` reads `(x)`) and return type, a function
-// expression its keyword, name, parameters and return type. Comments are
+// expression its keyword, name, parameters and return type; a class body
+// that spans lines reads {...}. Comments are
 // left out, and whitespace that holds a line break becomes one space (none
 // after `(`, `[` or `<`, before `)`, `]`, `>`, `,`, `;` or the `.` or `?.`
 // of a member access, or between the children of a JSX element, and a
@@ -404,8 +409,19 @@ func (s *signer) walk(node *sitter.Node) {
 		s.token(node.StartByte(), node.EndByte())
 		return
 	}
+	// A class body that spans lines reads {...}: its members may be
+	// separated by line breaks alone, which joining would lose.
+	if node.Kind() == "class_body" && bytes.IndexByte(s.source[node.StartByte():node.EndByte()], '\n') >= 0 {
+		s.emit("{...}", node.StartByte(), node.EndByte())
+		return
+	}
 	cut, isFn := bodyStart(node)
-	isFn = isFn && !s.keepBodies
+	// Joining keeps a function body written on one line; one that spans
+	// lines may hold statements that only a line break separates, so it is
+	// left out as in a signature.
+	if isFn && s.keepBodies && bytes.IndexByte(s.source[cut:node.EndByte()], '\n') < 0 {
+		isFn = false
+	}
 	// `x => ...` without parentheses: its parameter list reads `(x)`, so the
 	// function stays recognisable once its body is gone.
 	var bare *sitter.Node

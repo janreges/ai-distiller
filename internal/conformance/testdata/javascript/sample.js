@@ -74,6 +74,18 @@ export const confJsJoined = {
     confA: 1,
     confB: "x",
 };
+// Only a line break separates these statements and fields (ASI): a body
+// that spans lines is never joined.
+export const confJsGetter = {
+    get confValue() {
+        return
+            this.confV
+    },
+};
+export const ConfJsKlass = class {
+    confA = 1
+    confB = 2
+};
 export class ConfFields {
     confOnEvent = (confEvent) => {
         confLogEvent(confEvent);

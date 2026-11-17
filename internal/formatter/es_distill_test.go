@@ -409,3 +409,22 @@ func TestESNamespaceKeywordsAndDeclareGlobal(t *testing.T) {
 		"}",
 	}, distillES(t, "global.d.ts", src, esDefault))
 }
+
+// A function or class body that spans lines is never joined: only a line
+// break separates its statements, and by ASI `return` before a line break
+// returns nothing. The body is left out as in a signature, a class body
+// reads {...}; a body written on one line stays.
+func TestESJoinedValueKeepsStatementBoundaries(t *testing.T) {
+	src := "export default {\n  name: 'counter',\n  methods: {\n    inc() {\n      this.count++\n      this.save()\n    },\n  },\n}\n\n" +
+		"export const Klass = class {\n  a = 1\n  b = 2\n}\n\n" +
+		"export const getter = {\n  get value() {\n    return\n      this.v\n  },\n}\n" +
+		"export const short = {\n  get value() { return this.v },\n}\n"
+	for _, name := range []string{"asi.js", "asi.ts"} {
+		assert.Equal(t, []string{
+			"export default { name: 'counter', methods: { inc() } }",
+			"export const Klass = class {...}",
+			"export const getter = { get value() }",
+			"export const short = { get value() { return this.v } }",
+		}, distillES(t, name, src, esDefault), name)
+	}
+}

@@ -104,7 +104,10 @@
   and at most `internal/language/esutil/esutil.go#MaxValueLen` (80)
   characters long; joined on one line when its line breaks are only layout
   (no comment, no string or template spanning lines) and the joined value
-  fits, first with the bodies of the functions in it, then without them
+  fits, first with the function bodies in it that are written on one line,
+  then without them; a function body that spans lines is always left out
+  and a class body that spans lines reads `{...}`, as only a line break may
+  separate their statements (ASI)
   (`internal/language/esutil/esutil.go#Value`); else a placeholder of its
   kind (`internal/language/esutil/esutil.go#Placeholder`): `{...}`, `[...]`,
   `configureStore(...)`, `z.object(...).strict()`, `new Map(...)`,
