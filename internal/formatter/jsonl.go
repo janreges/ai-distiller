@@ -223,7 +223,7 @@ func (f *JSONLFormatter) nodeToJSON(filePath string, node ir.DistilledNode, path
 			obj["tag"] = n.Tag
 		}
 		if n.DeclGroup != nil {
-			obj["decl_group"] = n.DeclGroup.StartLine
+			obj["decl_group"] = declGroupID(n.DeclGroup)
 		}
 		if n.Spec != nil {
 			obj["spec"] = n.Spec
@@ -341,6 +341,13 @@ func (f *JSONLFormatter) countNodes(nodes []ir.DistilledNode, stats map[string]i
 			f.countNodes(children, stats)
 		}
 	}
+}
+
+// declGroupID is the id the structured formats give a Go const or var
+// group (DistilledField.DeclGroup): the line and column of its keyword,
+// "12:1", unique in its file, also for two groups on one line.
+func declGroupID(group *ir.Location) string {
+	return fmt.Sprintf("%d:%d", group.StartLine, group.StartColumn)
 }
 
 // exportName names an export line: the module re-exported from, else

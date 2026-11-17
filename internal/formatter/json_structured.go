@@ -389,7 +389,7 @@ func (f *JSONStructuredFormatter) fieldToStructured(n *ir.DistilledField) map[st
 	}
 
 	if n.DeclGroup != nil {
-		field["decl_group"] = n.DeclGroup.StartLine
+		field["decl_group"] = declGroupID(n.DeclGroup)
 	}
 
 	if n.Spec != nil {

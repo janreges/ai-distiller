@@ -613,5 +613,5 @@ func TestJSONStructuredFormatter_DeclGroup(t *testing.T) {
 	for _, v := range out.Structure.Variables {
 		groups[v["name"].(string)] = v["decl_group"]
 	}
-	assert.Equal(t, map[string]interface{}{"A": float64(3), "B": float64(3), "Lone": nil}, groups)
+	assert.Equal(t, goDeclGroupWant, groups)
 }

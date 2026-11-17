@@ -2,6 +2,8 @@ package conformance
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -24,18 +26,22 @@ func TestGoStructTagInStructuredFormats(t *testing.T) {
 }
 
 // The structured formats name the const ( ... ) group of a const by the line
-// of its keyword, so the group is not lost.
+// and column of its keyword, so the group is not lost.
 func TestGoDeclGroupInStructuredFormats(t *testing.T) {
-	out, stderr, code := aidRun(t, conformanceData(t), nil, "go/sample.go", "--stdout", "--summary-type=off", "--format", "jsonl")
-	require.Equal(t, 0, code, stderr)
-	groups := map[string]float64{}
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		var obj map[string]interface{}
-		require.NoError(t, json.Unmarshal([]byte(line), &obj))
-		if g, ok := obj["decl_group"].(float64); ok {
-			groups[obj["name"].(string)] = g
+	jsonlGroups := func(dir, file string) map[string]string {
+		out, stderr, code := aidRun(t, dir, nil, file, "--stdout", "--summary-type=off", "--format", "jsonl")
+		require.Equal(t, 0, code, stderr)
+		groups := map[string]string{}
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			var obj map[string]interface{}
+			require.NoError(t, json.Unmarshal([]byte(line), &obj))
+			if g, ok := obj["decl_group"].(string); ok {
+				groups[obj["name"].(string)] = g
+			}
 		}
+		return groups
 	}
+	groups := jsonlGroups(conformanceData(t), "go/sample.go")
 	require.Contains(t, groups, "ConfFirst")
 	assert.Equal(t, groups["ConfFirst"], groups["ConfSecond"])
 	assert.NotEqual(t, groups["ConfFirst"], groups["ConfLow"])
@@ -47,6 +53,16 @@ func TestGoDeclGroupInStructuredFormats(t *testing.T) {
 		require.Equal(t, 0, code, stderr)
 		assert.Equal(t, 5, strings.Count(out, attr), format)
 	}
+
+	// Two groups that start on one line are two groups (gofmt would split
+	// the line, so the file is written here)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "two.go"), []byte("package two\n\nconst (N = 1); const (O = 2)\n"), 0o644))
+	assert.Equal(t, map[string]string{"N": "3:1", "O": "3:16"}, jsonlGroups(dir, "two.go"))
+	out, stderr, code := aidRun(t, dir, nil, "two.go", "--stdout", "--summary-type=off", "--format", "xml")
+	require.Equal(t, 0, code, stderr)
+	assert.Contains(t, out, `decl_group="3:1"`)
+	assert.Contains(t, out, `decl_group="3:16"`)
 }
 
 // The structured formats give each name of a spec with several names the

@@ -560,7 +560,8 @@ func TestXMLFormatter_DeclGroup(t *testing.T) {
 	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goDeclGroupFile()))
 
 	out := buf.String()
-	assert.Contains(t, out, `<field name="A" visibility="public" modifiers="final" default="iota" decl_group="3"/>`)
-	assert.Contains(t, out, `<field name="B" visibility="public" modifiers="final" decl_group="3"/>`)
+	assert.Contains(t, out, `<field name="A" visibility="public" modifiers="final" default="iota" decl_group="3:1"/>`)
+	assert.Contains(t, out, `<field name="B" visibility="public" modifiers="final" decl_group="3:1"/>`)
+	assert.Contains(t, out, `<field name="C" visibility="public" modifiers="final" default="1" decl_group="6:5"/>`)
 	assert.Contains(t, out, `<field name="Lone" visibility="public" modifiers="final" default="1"/>`)
 }
