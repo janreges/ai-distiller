@@ -177,14 +177,15 @@ func TestESJSDocUnclosedBrace(t *testing.T) {
 // shape or a placeholder of its kind, so the reader sees that the export
 // exists; --implementation=1 prints the value whole.
 func TestESExportValuePlaceholder(t *testing.T) {
-	long := "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n  beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',\n" +
+	long := "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n  beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n" +
 		"  gamma: 'cccccccccccccccccccccccccc',\n  delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],\n};\n"
 	for _, stmt := range []string{"export =", "export default"} {
-		assert.Equal(t, []string{"export interface Keep {", "}", stmt + " { alpha: ..., beta: ..., gamma: ..., delta: [...] }"},
+		assert.Equal(t, []string{"export interface Keep {", "}",
+			stmt + " { alpha: 'aaaaaaaaaaaaaaaaaaaa', beta: ..., gamma: 'cccccccccccccccccccccccccc', delta: [...] }"},
 			distillES(t, "expeq.ts", "export interface Keep {}\n"+stmt+" "+long, esDefault), stmt)
 		assert.Equal(t, []string{"export interface Keep {", "}", stmt + " {",
 			"    alpha: 'aaaaaaaaaaaaaaaaaaaa',",
-			"    beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',",
+			"    beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',",
 			"    gamma: 'cccccccccccccccccccccccccc',",
 			"    delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],",
 			"}"},
@@ -330,7 +331,7 @@ func TestESConstantValuePlaceholders(t *testing.T) {
 		"export const cache = new Map(...)",
 		"export const Box = styled.div`...`",
 		"export var sum = 1 + 2",
-		"export const noted = { a: ... }",
+		"export const noted = { a: 1 }",
 	}
 	for _, name := range []string{"consts.ts", "consts.js"} {
 		assert.Equal(t, want, distillES(t, name, src, esDefault), name)
@@ -611,10 +612,11 @@ func TestESDestructuringDeclaration(t *testing.T) {
 // An object literal over the cap keeps its member list (R1: the tester's
 // repro from react-redux-realworld's agent.js and bulletproof-react's api
 // and paths printed {...}): each member with its value left out by kind, a
-// function with its signature, a nested object as {...}; `as const` stays;
-// a huge literal stops at MaxShapeLen with a final `...`. It is the same in
-// a class field and `export default`, --implementation=1 prints the whole
-// value, and the structured formats carry the shape.
+// function with its signature, a nested object as {...}, a short scalar as
+// written (bulletproof-react's metadata, zod's schemaType); `as const`
+// stays; a huge literal stops at MaxShapeLen with a final `...`. It is the
+// same in a class field and `export default`, --implementation=1 prints the
+// whole value, and the structured formats carry the shape.
 func TestESObjectShape(t *testing.T) {
 	src := "const requests = {\n" +
 		"  del: url =>\n    superagent.del(`${API_ROOT}${url}`).use(tokenPlugin).then(responseBody),\n" +
@@ -634,7 +636,7 @@ func TestESObjectShape(t *testing.T) {
 		"export class Store {",
 		"    %sstatic routes = { home: {...}, about: {...} }",
 		"}",
-		"export default { name: ..., routes: [...] }",
+		"export default { name: 'app', routes: [...] }",
 	}
 	for name, prefix := range map[string]string{"shape.js": "", "shape.ts": "public "} {
 		wrapper := "" // `as const` is TypeScript
@@ -661,8 +663,8 @@ func TestESObjectShape(t *testing.T) {
 	for _, name := range []string{"dict.js", "dict.ts"} {
 		lines := distillES(t, name, b.String(), esDefault)
 		require.Len(t, lines, 1)
-		assert.True(t, strings.HasPrefix(lines[0], "export const dict = { key000: ..., key001: ..., "), name)
-		assert.True(t, strings.HasSuffix(lines[0], ": ..., ... }"), name)
+		assert.True(t, strings.HasPrefix(lines[0], "export const dict = { key000: 0, key001: 1, "), name)
+		assert.True(t, strings.HasSuffix(lines[0], ", ... }"), name)
 		assert.LessOrEqual(t, utf8.RuneCountInString(lines[0]), len("export const dict = ")+esutil.MaxShapeLen, name)
 	}
 
@@ -670,6 +672,29 @@ func TestESObjectShape(t *testing.T) {
 	require.NoError(t, err)
 	out := structuredOutputs(t, file)
 	assert.Contains(t, out["jsonl"], `"default":"{ get(url, options), post(url, body, options) }"`)
+
+	// A short scalar: a string, a template literal without a substitution, a
+	// number, true, false, null, undefined, a name or a plain member chain,
+	// also with `as T`, at most 30 characters on one line.
+	x28, x29 := strings.Repeat("x", 28), strings.Repeat("x", 29)
+	scalars := "export const metadata = {\n  title: 'Bulletproof React',\n" +
+		"  description: 'Showcasing Best Practices For Building React Applications',\n" +
+		"  at30: '" + x28 + "',\n  at31: '" + x29 + "',\n  tmpl: `tmpl`,\n  sub: `a${b}`,\n  multi: `one\ntwo`,\n" +
+		"  count: 3,\n  strict: true,\n  off: false,\n  none: null,\n  unset: undefined,\n  ref: Home,\n" +
+		"  env: process.env.NODE_ENV,\n  call: getTitle(),\n};\n"
+	metadata := "export const metadata = { title: 'Bulletproof React', description: ..., at30: '" + x28 + "', at31: ..., " +
+		"tmpl: `tmpl`, sub: ..., multi: ..., count: 3, strict: true, off: false, none: null, unset: undefined, ref: Home, " +
+		"env: process.env.NODE_ENV, call: getTitle() }"
+	assert.Equal(t, []string{metadata}, distillES(t, "meta.js", scalars, esDefault))
+	zod := "export const ZOD = {\n  imports: ['import { z } from \"zod\"'],\n  schemaType: \"z.object\" as const,\n" +
+		"  kind: \"" + strings.Repeat("k", 20) + "\" as const,\n};\n"
+	assert.Equal(t, []string{metadata, "export const ZOD = { imports: [...], schemaType: \"z.object\" as const, kind: ... as const }"},
+		distillES(t, "meta.ts", scalars+zod, esDefault))
+	file, err = typescript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(scalars+zod), "meta.ts", esDefault)
+	require.NoError(t, err)
+	out = structuredOutputs(t, file)
+	assert.Contains(t, out["jsonl"], `"default":"{ title: 'Bulletproof React', description: ..., at30: `)
+	assert.Contains(t, out["xml"], `schemaType: &#34;z.object&#34; as const`)
 }
 
 // A class or interface that opens the file prints no blank line above it,

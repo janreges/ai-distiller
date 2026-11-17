@@ -504,7 +504,7 @@ func TestJS_ConstantValue(t *testing.T) {
 		// Too long once joined, or holding a comment: a placeholder, or an
 		// object literal's shape.
 		{"createStore(...)", "createStore(\n  " + long + ",\n)"},
-		{"{ a: ... }", "{\n  a: 1, // one\n}"},
+		{"{ a: 1 }", "{\n  a: 1, // one\n}"},
 	} {
 		got, impl := value(i)
 		assert.Equal(t, want[0], got, i)

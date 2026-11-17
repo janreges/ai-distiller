@@ -152,8 +152,8 @@ func TestValue(t *testing.T) {
 			"{ onClick: () => {...}, onKey: (e) => ..., render: (Story) => ... }", true},
 		// A comment, or a literal whose content holds a line break, is not
 		// layout: an object literal's shape, else a placeholder.
-		{"const a = {\n  a: 1, // one\n};", "{ a: ... }", true},
-		{"const a = {\n  /** doc */\n  a: 1,\n};", "{ a: ... }", true},
+		{"const a = {\n  a: 1, // one\n};", "{ a: 1 }", true},
+		{"const a = {\n  /** doc */\n  a: 1,\n};", "{ a: 1 }", true},
 		{"const a = [\n  `x\ny`,\n];", "[...]", true},
 		{"const a = [\n  'x\\\ny',\n];", "[...]", true},
 		{"const a = [\n  `${\n    x\n  }`,\n];", "[...]", true},
@@ -201,14 +201,14 @@ func TestValue(t *testing.T) {
 	})
 	firstStatement(t, "const a = {\n  a: 1, // one\n};", true, func(stmt *sitter.Node, source []byte) {
 		got, _ := Value(initializer(stmt), source)
-		assert.Equal(t, "{ a: ... }", got)
+		assert.Equal(t, "{ a: 1 }", got)
 	})
 }
 
 // An object literal over the cap with a named member prints its shape: its
 // members in source order, each value left out by its kind, a function with
 // its signature (the tester's repro from react-redux-realworld's agent.js
-// printed {...}).
+// printed {...}), a short scalar as written.
 func TestValueObjectShape(t *testing.T) {
 	agent := "const requests = {\n" +
 		"  del: url =>\n    superagent.del(`${API_ROOT}${url}`).use(tokenPlugin).then(responseBody),\n" +
@@ -219,16 +219,39 @@ func TestValueObjectShape(t *testing.T) {
 	long := strings.Repeat("x", MaxValueLen)
 	for _, tc := range []struct{ src, want string }{
 		{agent, "{ del: url => ..., get: url => ..., put: (url, body) => ..., save: (user) => {...} }"},
-		// A method keeps its signature; a nested object, an array, a call,
-		// `new` and anything else read their placeholder; a shorthand member
-		// and a short spread print as written, a long spread its placeholder.
+		// A method keeps its signature; a short scalar prints as written; a
+		// nested object, an array, a call, `new` and anything else read their
+		// placeholder; a shorthand member and a short spread print as written,
+		// a long spread its placeholder.
 		{"const a = {\n  current() {\n    return get('/user')\n  },\n  get value(): number { return this.v },\n" +
 			"  async *gen(n: number) {},\n  fn: function named(x) { return x },\n  cast: ((a) => a) as Fn,\n  home: { path: '/', title: 'Home' },\n" +
 			"  list: [1, 2, 3],\n  store: configureStore({ reducer }),\n  map: new Map(),\n  n: 1,\n  s: '" + long + "',\n" +
 			"  'quoted-key': 2,\n  [computed]: 3,\n  short,\n  ...defaults,\n  ...make({\n    a: 1,\n  }),\n};",
 			"{ current(), get value(): number, async *gen(n: number), fn: function named(x) {...}, cast: ((a) => ...) as Fn, " +
-				"home: {...}, list: [...], store: configureStore(...), map: new Map(), n: ..., s: ..., 'quoted-key': ..., [computed]: ..., " +
+				"home: {...}, list: [...], store: configureStore(...), map: new Map(), n: 1, s: ..., 'quoted-key': 2, [computed]: 3, " +
 				"short, ...defaults, ...make(...) }"},
+		// A short scalar is a string, a template literal without a
+		// substitution, a number, true, false, null, undefined, a name or a
+		// plain member chain; anything else reads its placeholder.
+		{"const a = {\n  single: 'str',\n  double: \"str\",\n  tmpl: `tmpl`,\n  sub: `a${b}`,\n  int: 42,\n  neg: -1.5e3,\n" +
+			"  hex: 0xff,\n  yes: true,\n  no: false,\n  nil: null,\n  undef: undefined,\n  name: someName,\n  chain: a.b.c,\n" +
+			"  self: this.x,\n  opt: a?.b,\n  index: a[b],\n  call: a.b(),\n  not: !a,\n  sum: 1 + 2,\n  re: /x/,\n};",
+			"{ single: 'str', double: \"str\", tmpl: `tmpl`, sub: ..., int: 42, neg: -1.5e3, hex: 0xff, yes: true, no: false, " +
+				"nil: null, undef: undefined, name: someName, chain: a.b.c, self: this.x, opt: ..., index: ..., call: a.b(), " +
+				"not: ..., sum: ..., re: ... }"},
+		// At most MaxScalarLen characters (not bytes), on one line.
+		{"const a = {\n  at: '" + strings.Repeat("x", MaxScalarLen-2) + "',\n  over: '" + strings.Repeat("x", MaxScalarLen-1) + "',\n" +
+			"  wide: '" + strings.Repeat("\u010d", MaxScalarLen-2) + "',\n  id: " + strings.Repeat("i", MaxScalarLen) + ",\n" +
+			"  idOver: " + strings.Repeat("i", MaxScalarLen+1) + ",\n  lines: 'a\\\nb',\n  tmplLines: `a\nb`,\n};",
+			"{ at: '" + strings.Repeat("x", MaxScalarLen-2) + "', over: ..., wide: '" + strings.Repeat("\u010d", MaxScalarLen-2) + "', " +
+				"id: " + strings.Repeat("i", MaxScalarLen) + ", idOver: ..., lines: ..., tmplLines: ... }"},
+		// `as T` stays with a scalar and counts toward its length; `satisfies`
+		// does not make a scalar.
+		{"const a = {\n  schemaType: \"z.object\" as const,\n  typed: x as Foo<T>,\n  twice: 'x' as unknown as T,\n" +
+			"  at: \"" + strings.Repeat("x", MaxScalarLen-len(`"" as const`)) + "\" as const,\n" +
+			"  over: \"" + strings.Repeat("x", MaxScalarLen-len(`"" as const`)+1) + "\" as const,\n  sat: 'x' satisfies T,\n};",
+			"{ schemaType: \"z.object\" as const, typed: x as Foo<T>, twice: 'x' as unknown as T, " +
+				"at: \"" + strings.Repeat("x", MaxScalarLen-len(`"" as const`)) + "\" as const, over: ... as const, sat: ... satisfies T }"},
 		// The wrappers stay.
 		{"const paths = {\n  home: {\n    path: '/',\n    getHref: () => '/',\n  },\n  auth: {\n    login: { path: '/auth/login' },\n  },\n} as const;",
 			"{ home: {...}, auth: {...} } as const"},
@@ -236,7 +259,7 @@ func TestValueObjectShape(t *testing.T) {
 			"{ queries: {...} } satisfies DefaultOptions"},
 	} {
 		for _, js := range []bool{false, true} {
-			if js && (strings.Contains(tc.src, ": number") || strings.Contains(tc.src, "} as ") || strings.Contains(tc.src, "satisfies")) {
+			if js && (strings.Contains(tc.src, ": number") || strings.Contains(tc.src, " as ") || strings.Contains(tc.src, "satisfies")) {
 				continue // TypeScript only
 			}
 			firstStatement(t, tc.src, js, func(stmt *sitter.Node, source []byte) {
@@ -260,13 +283,13 @@ func TestValueObjectShapeBound(t *testing.T) {
 	b.WriteString("};")
 	firstStatement(t, b.String(), false, func(stmt *sitter.Node, source []byte) {
 		got, _ := Value(initializer(stmt), source)
-		assert.True(t, strings.HasPrefix(got, "{ key000: ..., key001: ..., "), got)
-		assert.True(t, strings.HasSuffix(got, ": ..., ... }"), got)
+		assert.True(t, strings.HasPrefix(got, "{ key000: 0, key001: 1, "), got)
+		assert.True(t, strings.HasSuffix(got, ", ... }"), got)
 		assert.LessOrEqual(t, width(got), MaxShapeLen)
-		assert.Greater(t, width(got), MaxShapeLen-len(", key000: ..."), got)
+		assert.Greater(t, width(got), MaxShapeLen-len(", key000: 000"), got)
 	})
 	// Exactly at the bound: every member, no final `...`.
-	fill := MaxShapeLen - len("{ a: ..., b: function () {...} }")
+	fill := MaxShapeLen - len("{ a: 1, b: function () {...} }")
 	exact := "const a = {\n  a: 1,\n  b: function (" + strings.Repeat("p", fill) + ") {\n    go()\n  },\n};"
 	firstStatement(t, exact, false, func(stmt *sitter.Node, source []byte) {
 		got, _ := Value(initializer(stmt), source)
@@ -277,7 +300,7 @@ func TestValueObjectShapeBound(t *testing.T) {
 	over := strings.Replace(exact, "(p", "(pp", 1)
 	firstStatement(t, over, false, func(stmt *sitter.Node, source []byte) {
 		got, _ := Value(initializer(stmt), source)
-		assert.Equal(t, "{ a: ..., ... }", got)
+		assert.Equal(t, "{ a: 1, ... }", got)
 	})
 	// A first member that does not fit alone: a placeholder.
 	huge := "const a = {\n  m(" + strings.Repeat("p", MaxShapeLen) + ") {\n    go()\n  },\n};"

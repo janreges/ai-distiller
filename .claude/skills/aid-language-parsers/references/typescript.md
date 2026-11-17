@@ -121,7 +121,10 @@
   (`internal/language/esutil/esutil.go#Value`); else, for an object literal
   with a named member (also inside `as const` or `satisfies T`), its shape:
   the members in source order, each value left out by its kind (a function
-  its signature, `del: url => ...`, `current()`; any other value its
+  its signature, `del: url => ...`, `current()`; a short scalar as written,
+  `title: 'Home'`, `"z.object" as const`, at most
+  `internal/language/esutil/esutil.go#MaxScalarLen` (30) characters on one
+  line, `internal/language/esutil/esutil.go#shortScalar`; any other value its
   placeholder), at most `internal/language/esutil/esutil.go#MaxShapeLen`
   (400) characters, the rest a final `...`
   (`internal/language/esutil/esutil.go#objectShape`); else a placeholder of

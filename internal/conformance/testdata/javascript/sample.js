@@ -102,6 +102,9 @@ export const {
     confDestB,
 } = confMakePair();
 export const confJsApi = {
+    confKind: "rest",
+    confRetries: 3,
+    confNote: "a note longer than thirty characters",
     confGet: confUrl =>
         confAgent.get(`/conf/api/root/${confUrl}`).use(confPlugin).then(confBody),
     confPut: (confUrl, confData) =>

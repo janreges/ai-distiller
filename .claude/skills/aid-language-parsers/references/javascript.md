@@ -49,7 +49,7 @@
   (`internal/language/esutil/esutil.go#TakesFunction`). Any other value is
   `DefaultValue` as written when it is short and on one line, joined on one
   line when it spans lines only by layout and fits, else an object literal's
-  shape (`{ del: url => ..., current(), home: {...} }`,
+  shape (`{ title: 'Home', del: url => ..., current(), home: {...} }`,
   `internal/language/esutil/esutil.go#objectShape`) or a placeholder of its
   kind (`{...}`, `[...]`, `configureStore(...)`) with the whole initializer
   as `Implementation`, the rule TypeScript uses

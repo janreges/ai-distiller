@@ -151,6 +151,9 @@ export const {
 } = confMakePair();
 const { confDestHidden } = confMakePair();
 export const confApi = {
+    confKind: "rest" as const,
+    confRetries: 3,
+    confNote: "a note longer than thirty characters",
     confGet: (confUrl: string) =>
         confAgent.get(`/conf/api/root/${confUrl}`).use(confPlugin).then(confBody),
     confPut: (confUrl: string, confData: unknown) =>
@@ -183,6 +186,6 @@ export class ConfFields {
 export as namespace ConfLib;
 export = {
     confExportEqA: 'aaaaaaaaaaaaaaaaaaaa',
-    confExportEqB: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',
+    confExportEqB: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     confExportEqC: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 };

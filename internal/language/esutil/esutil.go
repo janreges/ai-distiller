@@ -24,6 +24,10 @@ const MaxValueLen = 80
 // characters: the members that would make it longer read a final `...`.
 const MaxShapeLen = 400
 
+// MaxScalarLen is the longest scalar value, in characters, that the shape
+// of an object literal keeps as written (shortScalar).
+const MaxScalarLen = 30
+
 // Initializer returns how the initializer of a variable or class field, or
 // the expression of `export default` or `export =`, prints by default, and
 // the initializer as written when that differs, which prints with
@@ -64,8 +68,8 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //     (`{ get value() }`);
 //   - an object literal with a named member (also inside `as const` or
 //     `satisfies T`), its shape: its members in source order on one line,
-//     each value left out by its kind (objectShape), at most MaxShapeLen
-//     characters long;
+//     each value left out by its kind, a short scalar kept (objectShape),
+//     at most MaxShapeLen characters long;
 //   - else its Placeholder.
 //
 // The work is linear in the size of the value: joining stops as soon as the
@@ -122,14 +126,17 @@ func shape(node *sitter.Node, source []byte) (string, bool) {
 //	del: url => superagent.del(url)      del: url => ...
 //	save: (user) => { ... }              save: (user) => {...}
 //	current() { ... }                    current()
+//	title: 'Bulletproof React'           title: 'Bulletproof React'
+//	description: '<over 30 characters>'  description: ...
 //	home: { path: '/' }                  home: {...}
 //	store: configureStore({ ... })       store: configureStore(...)
 //	a, ...rest                           a, ...rest (as written)
 //	...makeDefaults({ ... })             ...makeDefaults(...)
 //
 // A function keeps its signature with its body left out, as in a
-// Signature; any other value reads its Placeholder, and a shorthand member or a spread of
-// a short value prints as written. Comments are left out. Once a member
+// Signature; a short scalar value prints as written (shortScalar), any other
+// value reads its Placeholder; a shorthand member or a spread of a short
+// value prints as written. Comments are left out. Once a member
 // would make the shape longer than MaxShapeLen, it and the members after it
 // read a final `...`. It returns false when no member has a name: the
 // literal holds only spreads or computed keys (`[k]: v`), or no member
@@ -206,6 +213,9 @@ func memberShape(m *sitter.Node, source []byte) (string, bool) {
 			v, ok := oneLine(value)
 			return k + ": " + v, ok
 		}
+		if v, ok := shortScalar(value, source); ok {
+			return k + ": " + v, true
+		}
 		return k + ": " + Placeholder(value, source), true
 	case "method_definition":
 		return oneLine(m) // its body is left out: `current()`, `get value()`
@@ -220,6 +230,53 @@ func memberShape(m *sitter.Node, source []byte) (string, bool) {
 		return "..." + Placeholder(arg, source), true
 	}
 	return oneLine(m) // a shorthand member: as written
+}
+
+// shortScalar returns value as written when it is a short scalar, on one
+// line and at most MaxScalarLen characters long: a string, a template
+// literal without substitutions, a number (`-1` too), `true`, `false`,
+// `null`, `undefined`, a name or a plain member chain (`a.b.c`, no `?.` or
+// `[k]`), each also followed by `as T` (`"z.object" as const`). It returns
+// false for any other value.
+func shortScalar(value *sitter.Node, source []byte) (string, bool) {
+	raw := source[value.StartByte():value.EndByte()]
+	if len(raw) > 4*MaxScalarLen || bytes.IndexByte(raw, '\n') >= 0 || !isScalar(value) {
+		return "", false
+	}
+	s := &signer{source: source, prevEnd: value.StartByte()}
+	s.walk(value) // drops a comment
+	if width(s.b.String()) > MaxScalarLen {
+		return "", false
+	}
+	return s.b.String(), true
+}
+
+// isScalar reports whether node is a scalar for shortScalar.
+func isScalar(node *sitter.Node) bool {
+	switch node.Kind() {
+	case "string", "number", "true", "false", "null", "undefined", "identifier":
+		return true
+	case "template_string":
+		for i := uint(0); i < node.NamedChildCount(); i++ {
+			if node.NamedChild(i).Kind() == "template_substitution" {
+				return false
+			}
+		}
+		return true
+	case "unary_expression":
+		op, arg := node.Child(0), node.ChildByFieldName("argument")
+		return op != nil && (op.Kind() == "-" || op.Kind() == "+") && arg != nil && arg.Kind() == "number"
+	case "member_expression":
+		object, property := node.ChildByFieldName("object"), node.ChildByFieldName("property")
+		if object == nil || property == nil || property.Kind() != "property_identifier" || node.ChildByFieldName("optional_chain") != nil {
+			return false
+		}
+		return object.Kind() == "identifier" || object.Kind() == "this" || (object.Kind() == "member_expression" && isScalar(object))
+	case "as_expression":
+		inner := node.NamedChild(0)
+		return inner != nil && isScalar(inner)
+	}
+	return false
 }
 
 // hasName reports whether m, a member of an object literal, has a name: a
