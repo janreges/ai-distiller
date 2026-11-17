@@ -101,6 +101,16 @@ export const {
     confDestA,
     confDestB,
 } = confMakePair();
+export const confJsApi = {
+    confGet: confUrl =>
+        confAgent.get(`/conf/api/root/${confUrl}`).use(confPlugin).then(confBody),
+    confPut: (confUrl, confData) =>
+        confAgent.put(`/conf/api/root/${confUrl}`, confData).use(confPlugin).then(confBody),
+    confSave(confUser) {
+        confAgent.save(confUser);
+    },
+    confPaths: { confHome: "/", confLogin: "/login" },
+};
 export class ConfFields {
     confOnEvent = (confEvent) => {
         confLogEvent(confEvent);

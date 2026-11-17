@@ -151,9 +151,9 @@ func TestValue(t *testing.T) {
 		{"const a = {\n  onClick: () => { doIt(); log() },\n  onKey: (e) => e.key,\n  render: (Story) => (<Router><Story /></Router>),\n};",
 			"{ onClick: () => {...}, onKey: (e) => ..., render: (Story) => ... }", true},
 		// A comment, or a literal whose content holds a line break, is not
-		// layout: a placeholder.
-		{"const a = {\n  a: 1, // one\n};", "{...}", true},
-		{"const a = {\n  /** doc */\n  a: 1,\n};", "{...}", true},
+		// layout: an object literal's shape, else a placeholder.
+		{"const a = {\n  a: 1, // one\n};", "{ a: ... }", true},
+		{"const a = {\n  /** doc */\n  a: 1,\n};", "{ a: ... }", true},
 		{"const a = [\n  `x\ny`,\n];", "[...]", true},
 		{"const a = [\n  'x\\\ny',\n];", "[...]", true},
 		{"const a = [\n  `${\n    x\n  }`,\n];", "[...]", true},
@@ -161,13 +161,16 @@ func TestValue(t *testing.T) {
 		{"const a = `\nmulti\n`;", "...", true},
 		{"const a = styled.div`\n  color: red;\n`;", "styled.div`...`", true},
 		{"const a = new Foo.Bar<T>(\n  1,\n).baz(/* none */);", "new Foo.Bar<T>(...).baz()", true},
-		// Over the cap, on one line or joined: a placeholder of its kind.
+		// Over the cap, on one line or joined: an object literal's shape, else
+		// a placeholder of its kind.
 		{"const a = '" + long + "';", "...", true},
-		{"const a = {\n  a: " + long + ",\n};", "{...}", true},
+		{"const a = {\n  a: " + long + ",\n};", "{ a: ... }", true},
 		{"const a = [\n  " + long + ",\n];", "[...]", true},
-		{"const a = {\n  a: " + long + ",\n} as const;", "{...} as const", true},
-		{"const a = {\n  a: " + long + ",\n} satisfies Record<string, number>;", "{...} satisfies Record<string, number>", true},
-		{"const a = {\n  a: " + long + ",\n} as unknown as Record<string, number>;", "{...} as unknown as Record<string, number>", true},
+		{"const a = {\n  a: " + long + ",\n} as const;", "{ a: ... } as const", true},
+		{"const a = {\n  a: " + long + ",\n} satisfies Record<string, number>;", "{ a: ... } satisfies Record<string, number>", true},
+		{"const a = {\n  a: " + long + ",\n} as unknown as Record<string, number>;", "{ a: ... } as unknown as Record<string, number>", true},
+		{"const a = {\n  [k]: " + long + ",\n  ...rest,\n};", "{...}", true},
+		{"const a = {\n  a: " + long + ",\n} satisfies Record<string, " + long + ">;", "{ a: ... }", true},
 		{"const a = (cond\n  ? " + long + "\n  : b) as typeof zustand.createStore;", "... as typeof zustand.createStore", true},
 		{"const a = configureStore({\n  reducer: " + long + ",\n});", "configureStore(...)", true},
 		{"const a = createSlice<State>({ name: '" + long + "' });", "createSlice<State>(...)", true},
@@ -197,6 +200,88 @@ func TestValue(t *testing.T) {
 		assert.True(t, elided)
 	})
 	firstStatement(t, "const a = {\n  a: 1, // one\n};", true, func(stmt *sitter.Node, source []byte) {
+		got, _ := Value(initializer(stmt), source)
+		assert.Equal(t, "{ a: ... }", got)
+	})
+}
+
+// An object literal over the cap with a named member prints its shape: its
+// members in source order, each value left out by its kind, a function with
+// its signature (the tester's repro from react-redux-realworld's agent.js
+// printed {...}).
+func TestValueObjectShape(t *testing.T) {
+	agent := "const requests = {\n" +
+		"  del: url =>\n    superagent.del(`${API_ROOT}${url}`).use(tokenPlugin).then(responseBody),\n" +
+		"  get: url =>\n    superagent.get(`${API_ROOT}${url}`).use(tokenPlugin).then(responseBody),\n" +
+		"  put: (url, body) =>\n    superagent.put(`${API_ROOT}${url}`, body).use(tokenPlugin).then(responseBody),\n" +
+		"  save: (user) => {\n    a(user)\n    b(user)\n  },\n" +
+		"};"
+	long := strings.Repeat("x", MaxValueLen)
+	for _, tc := range []struct{ src, want string }{
+		{agent, "{ del: url => ..., get: url => ..., put: (url, body) => ..., save: (user) => {...} }"},
+		// A method keeps its signature; a nested object, an array, a call,
+		// `new` and anything else read their placeholder; a shorthand member
+		// and a short spread print as written, a long spread its placeholder.
+		{"const a = {\n  current() {\n    return get('/user')\n  },\n  get value(): number { return this.v },\n" +
+			"  async *gen(n: number) {},\n  fn: function named(x) { return x },\n  cast: ((a) => a) as Fn,\n  home: { path: '/', title: 'Home' },\n" +
+			"  list: [1, 2, 3],\n  store: configureStore({ reducer }),\n  map: new Map(),\n  n: 1,\n  s: '" + long + "',\n" +
+			"  'quoted-key': 2,\n  [computed]: 3,\n  short,\n  ...defaults,\n  ...make({\n    a: 1,\n  }),\n};",
+			"{ current(), get value(): number, async *gen(n: number), fn: function named(x) {...}, cast: ((a) => ...) as Fn, " +
+				"home: {...}, list: [...], store: configureStore(...), map: new Map(), n: ..., s: ..., 'quoted-key': ..., [computed]: ..., " +
+				"short, ...defaults, ...make(...) }"},
+		// The wrappers stay.
+		{"const paths = {\n  home: {\n    path: '/',\n    getHref: () => '/',\n  },\n  auth: {\n    login: { path: '/auth/login' },\n  },\n} as const;",
+			"{ home: {...}, auth: {...} } as const"},
+		{"const q = {\n  queries: {\n    refetchOnWindowFocus: false,\n    retry: false,\n    staleTime: 1000 * 60,\n  },\n} satisfies DefaultOptions;",
+			"{ queries: {...} } satisfies DefaultOptions"},
+	} {
+		for _, js := range []bool{false, true} {
+			if js && (strings.Contains(tc.src, ": number") || strings.Contains(tc.src, "} as ") || strings.Contains(tc.src, "satisfies")) {
+				continue // TypeScript only
+			}
+			firstStatement(t, tc.src, js, func(stmt *sitter.Node, source []byte) {
+				got, elided := Value(initializer(stmt), source)
+				assert.Equal(t, tc.want, got, tc.src)
+				assert.True(t, elided)
+			})
+		}
+	}
+}
+
+// The shape is at most MaxShapeLen characters long: the members that would
+// make it longer read a final `...`; a member that does not fit alone leaves
+// a placeholder.
+func TestValueObjectShapeBound(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("const dict = {\n")
+	for i := 0; i < 500; i++ {
+		fmt.Fprintf(&b, "  key%03d: %d,\n", i, i)
+	}
+	b.WriteString("};")
+	firstStatement(t, b.String(), false, func(stmt *sitter.Node, source []byte) {
+		got, _ := Value(initializer(stmt), source)
+		assert.True(t, strings.HasPrefix(got, "{ key000: ..., key001: ..., "), got)
+		assert.True(t, strings.HasSuffix(got, ": ..., ... }"), got)
+		assert.LessOrEqual(t, width(got), MaxShapeLen)
+		assert.Greater(t, width(got), MaxShapeLen-len(", key000: ..."), got)
+	})
+	// Exactly at the bound: every member, no final `...`.
+	fill := MaxShapeLen - len("{ a: ..., b: function () {...} }")
+	exact := "const a = {\n  a: 1,\n  b: function (" + strings.Repeat("p", fill) + ") {\n    go()\n  },\n};"
+	firstStatement(t, exact, false, func(stmt *sitter.Node, source []byte) {
+		got, _ := Value(initializer(stmt), source)
+		assert.Equal(t, MaxShapeLen, width(got))
+		assert.True(t, strings.HasSuffix(got, ") {...} }"), got)
+	})
+	// One character over: the last member reads `...`.
+	over := strings.Replace(exact, "(p", "(pp", 1)
+	firstStatement(t, over, false, func(stmt *sitter.Node, source []byte) {
+		got, _ := Value(initializer(stmt), source)
+		assert.Equal(t, "{ a: ..., ... }", got)
+	})
+	// A first member that does not fit alone: a placeholder.
+	huge := "const a = {\n  m(" + strings.Repeat("p", MaxShapeLen) + ") {\n    go()\n  },\n};"
+	firstStatement(t, huge, false, func(stmt *sitter.Node, source []byte) {
 		got, _ := Value(initializer(stmt), source)
 		assert.Equal(t, "{...}", got)
 	})
@@ -279,7 +364,7 @@ func TestExport(t *testing.T) {
 		{"export default connect(\n  a,\n  b,\n)(View);", &ir.DistilledExport{IsDefault: true, Value: "connect(a, b)(View)", Implementation: "connect(\n  a,\n  b,\n)(View)"}},
 		{"export default connect(\n  a, // state\n  b,\n)(View);", &ir.DistilledExport{IsDefault: true, Value: "connect(...)(...)", Implementation: "connect(\n  a, // state\n  b,\n)(View)"}},
 		{"export default {\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n};",
-			&ir.DistilledExport{IsDefault: true, Value: "{...}", Implementation: "{\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n}"}},
+			&ir.DistilledExport{IsDefault: true, Value: "{ a: ..., b: ... }", Implementation: "{\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n}"}},
 		{"export default `\n<b>x</b>\n`;", &ir.DistilledExport{IsDefault: true, Value: "...", Implementation: "`\n<b>x</b>\n`"}},
 		{"export = \"a\\\nb\";", &ir.DistilledExport{Value: "...", Implementation: "\"a\\\nb\""}},
 		{"export default (t = `multi\nline`) => t;", &ir.DistilledExport{IsDefault: true, Value: "(t = `...`) => t", Implementation: "(t = `multi\nline`) => t"}},
@@ -362,6 +447,20 @@ func TestValueAndSignatureAreLinear(t *testing.T) {
 		got, _ := Value(initializer(stmt), source)
 		assert.Equal(t, "[...]", got)
 		assert.Less(t, time.Since(start), limit, "Value of a 20,000-element array")
+	})
+	// An object of 20,000 members: its shape stops at MaxShapeLen.
+	var obj strings.Builder
+	obj.WriteString("{\n")
+	for i := 0; i < 20000; i++ {
+		fmt.Fprintf(&obj, "  key%d: {\n    id: %d,\n    run: (x) => x + %d,\n  },\n", i, i, i)
+	}
+	obj.WriteString("}")
+	firstStatement(t, "const DATA = "+obj.String()+";", false, func(stmt *sitter.Node, source []byte) {
+		start := time.Now()
+		got, _ := Value(initializer(stmt), source)
+		assert.True(t, strings.HasPrefix(got, "{ key0: {...}, key1: {...}, "), got)
+		assert.True(t, strings.HasSuffix(got, "{...}, ... }"), got)
+		assert.Less(t, time.Since(start), limit, "Value of a 20,000-member object")
 	})
 	// A call that takes a function prints its whole signature; the array
 	// argument stays, its trailing commas gone.

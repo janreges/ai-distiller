@@ -91,7 +91,7 @@ func TestTS_ConstTypeAndValue(t *testing.T) {
 	})
 	t.Run("multiline with a comment", func(t *testing.T) {
 		fld := parseTS(t, "export const cfg: Cfg = {\n  a: 1, // one\n  b: 2,\n};\n").Children[0].(*ir.DistilledField)
-		assert.Equal(t, "{...}", fld.DefaultValue, "a comment is not layout: a placeholder")
+		assert.Equal(t, "{ a: ..., b: ... }", fld.DefaultValue, "a comment is not layout: the object's shape")
 		assert.Equal(t, "{\n  a: 1, // one\n  b: 2,\n}", fld.Implementation)
 	})
 	t.Run("too long", func(t *testing.T) {

@@ -18,7 +18,7 @@ The text format aims to provide AI systems with a complete understanding of avai
 
 - Public API surface (exported functions, classes, methods)
 - Function and method signatures with parameter names
-- Constants and class fields with their value when it is short, joined on one line when it spans lines only by layout and fits, else a placeholder of its kind (`{...}`, `[...]`, `createStore(...)`)
+- Constants and class fields with their value when it is short, joined on one line when it spans lines only by layout and fits, else an object literal's shape (`{ get: (url) => ..., home: {...} }`) or a placeholder of its kind (`[...]`, `createStore(...)`)
 - Module imports and exports
 
 This gives AI systems enough context to understand what functionality is available and how to use it, without overwhelming them with implementation details.
@@ -86,13 +86,20 @@ A body in braces that spans lines is always left out (`{ get value() }`,
 only a line break may separate their statements, and joining them would
 change what they say (`return` followed by a line break returns nothing). An
 arrow function whose body is an expression has no statements and joins over
-several lines (`(Story) => (<Router><Story /></Router>)`). A value that
-still does not fit, or that holds a comment or a
-string or template spanning lines, prints a placeholder of its kind, so the
-reader still sees that the variable has a value and what it is.
-`--implementation=1` prints the whole value. A class field follows the same
-rule, and a field that holds a function prints its signature without the
-body. TypeScript uses the same rule.
+several lines (`(Story) => (<Router><Story /></Router>)`). An object literal
+that still does not fit, or that holds a comment or a string or template
+spanning lines, prints its shape: its members in source order, each value
+left out by its kind. A function keeps its signature with the body left out
+(`del: url => ...`, `save: (user) => {...}`, `current()`), a nested object
+reads `{...}`, an array `[...]`, a call `configureStore(...)`, any other
+value `...`; a shorthand member and a short spread print as written, and
+`as const` or `satisfies T` stays. The shape is at most 400 characters long:
+the members that would make it longer read a final `...`. An object literal
+in which no member has a name, and any other value, prints a placeholder of
+its kind, so the reader still sees that the variable has a value and what it
+is. `--implementation=1` prints the whole value. A class field follows the
+same rule, and a field that holds a function prints its signature with the
+body in braces read `{...}`. TypeScript uses the same rule.
 
 ```javascript
 const RETRIES = 3;
@@ -105,6 +112,12 @@ const api = {
   name: 'MyAPI',
   getData(id) { return fetch(`/api/${id}`); },
   setToken: _token => { token = _token; },
+};
+const requests = {
+  get: url =>
+    superagent.get(`${API_ROOT}${url}`).use(tokenPlugin).then(responseBody),
+  put: (url, body) =>
+    superagent.put(`${API_ROOT}${url}`, body).use(tokenPlugin).then(responseBody),
 };
 const menu = [
   { path: '/home', title: 'Home', icon: 'house' },
@@ -133,6 +146,7 @@ const RETRIES = 3
 const limits = { min: 1, max: 10 }
 const routes = ['/home', '/login']
 const api = { name: 'MyAPI', getData(id), setToken: _token => {...} }
+const requests = { get: url => ..., put: (url, body) => ... }
 const menu = [...]
 const store = configureStore(...)
 const cache = new Map(...)
@@ -159,12 +173,12 @@ a variable" below).
 - ✅ **Function signatures** with all parameters and default values
 - ✅ **Return types** from JSDoc `@returns` annotations
 - ✅ **Async/generator detection** with proper prefixes for functions and class methods
-- ✅ **Constant values** as written when short and on one line, joined on one line when they span lines only by layout and fit 80 characters, else a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); a class field follows the same rule, and one that holds a function prints its signature with the body in braces read `{...}` (`onExpire = (reason) => {...}`); an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
+- ✅ **Constant values** as written when short and on one line, joined on one line when they span lines only by layout and fit 80 characters, else, for an object literal with named members, its shape (`{ del: url => ..., current(), home: {...} }`, at most 400 characters, then `...`), or a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); a class field follows the same rule, and one that holds a function prints its signature with the body in braces read `{...}` (`onExpire = (reason) => {...}`); an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
 - ✅ **ES6 classes** with constructors, methods, getters/setters
 - ✅ **Exported declarations** are printed with their `export` or `export default` keyword, as in TypeScript (`export const createClient = (apiKey)`, `export default class {` for an anonymous class); a class prints with braces, as in TypeScript (`class App extends React.Component {` ... `}`); `module.exports = ...` is shown only with `--comments=1`
 - ✅ **React import kept for JSX** - the unused-import filter keeps the import that binds `React` (`import React from 'react'`, `import * as React from 'react'`) in a file with JSX and in any `.jsx` file: the classic JSX transform compiles `<div />` to `React.createElement('div')`, although the distilled text never names `React`
 - ✅ **Unused-import filter** keeps an import whose name the printed text uses anywhere in the file, also below a later `require(...)` in a printed body; names with `$` (`import $ from 'jquery'`, `obs$`) match as whole names; only the lines printed as imports (and `const x = require('m')`) are imports to it, so a line of a template literal that looks like an import stays
-- ✅ **Re-exports and export lists** print as written: `export * from './a'`, `export { x, y as z } from './c'`, `export { q }`, `export default Inner`; an `export default` value without a function that does not fit 80 characters, as written or joined, prints a placeholder of its kind (`export default {...}`, `export default defineConfig(...)`), and the whole value with `--implementation=1`
+- ✅ **Re-exports and export lists** print as written: `export * from './a'`, `export { x, y as z } from './c'`, `export { q }`, `export default Inner`; an `export default` value without a function that does not fit 80 characters, as written or joined, prints an object literal's shape (`export default { name: ..., routes: [...] }`) or a placeholder of its kind (`export default defineConfig(...)`), and the whole value with `--implementation=1`
 - ✅ **Generator functions** print `function* name()` (`async function* name()`), generator methods `*name()` (`async *name()`, `static *name()`)
 - ✅ **JSDoc type extraction** for parameters, return values and variables (`@type`)
 - ✅ **Private members** detection: `#private` names, and class members whose name starts with `_` unless their JSDoc says `@public`
@@ -499,7 +513,7 @@ async function processItems(items, callback) {
 ```
 <file path="advanced-features.js">
 const baseApi = { timeout: 5000, retry: 3 }
-const dataService = {...}
+const dataService = { ...baseApi, cache: new Map(), async getData(id, options = {}), *generateBatch(count = 10), get cacheSize(), set maxCacheSize(value) }
 
 class SecureStore {
     constructor(key)

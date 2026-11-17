@@ -150,6 +150,16 @@ export const {
     confDestB,
 } = confMakePair();
 const { confDestHidden } = confMakePair();
+export const confApi = {
+    confGet: (confUrl: string) =>
+        confAgent.get(`/conf/api/root/${confUrl}`).use(confPlugin).then(confBody),
+    confPut: (confUrl: string, confData: unknown) =>
+        confAgent.put(`/conf/api/root/${confUrl}`, confData).use(confPlugin).then(confBody),
+    confSave(confUser: string): void {
+        confAgent.save(confUser);
+    },
+    confPaths: { confHome: "/", confLogin: "/login" },
+};
 export const confHandlers = [
     confHttp.get("/conf/with/a/path/long/enough/to/pass/the/value/cap/once/joined", confHandler),
 ];

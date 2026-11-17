@@ -2,11 +2,14 @@ package formatter
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/janreges/ai-distiller/internal/ir"
+	"github.com/janreges/ai-distiller/internal/language/esutil"
 	"github.com/janreges/ai-distiller/internal/language/javascript"
 	"github.com/janreges/ai-distiller/internal/language/typescript"
 	"github.com/janreges/ai-distiller/internal/processor"
@@ -170,14 +173,14 @@ func TestESJSDocUnclosedBrace(t *testing.T) {
 }
 
 // `export =` and `export default` with a value that holds no function and
-// does not fit the cap, as written or joined, print a placeholder of its
-// kind, so the reader sees that the export exists; --implementation=1 prints
-// the value whole.
+// does not fit the cap, as written or joined, print an object literal's
+// shape or a placeholder of its kind, so the reader sees that the export
+// exists; --implementation=1 prints the value whole.
 func TestESExportValuePlaceholder(t *testing.T) {
 	long := "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n  beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',\n" +
 		"  gamma: 'cccccccccccccccccccccccccc',\n  delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],\n};\n"
 	for _, stmt := range []string{"export =", "export default"} {
-		assert.Equal(t, []string{"export interface Keep {", "}", stmt + " {...}"},
+		assert.Equal(t, []string{"export interface Keep {", "}", stmt + " { alpha: ..., beta: ..., gamma: ..., delta: [...] }"},
 			distillES(t, "expeq.ts", "export interface Keep {}\n"+stmt+" "+long, esDefault), stmt)
 		assert.Equal(t, []string{"export interface Keep {", "}", stmt + " {",
 			"    alpha: 'aaaaaaaaaaaaaaaaaaaa',",
@@ -287,7 +290,7 @@ func TestESLongConstInitialiserElided(t *testing.T) {
 		"export const Q = [1, 2]",
 		"export const LP = { a: (x: number) => ... }",
 		"export const LH = [...]",
-		"export const LR = {...} as const",
+		"export const LR = { a: ... } as const",
 	}, distillES(t, "consts.ts", ts, esDefault))
 	assert.Equal(t, []string{
 		"export const P = {",
@@ -298,8 +301,9 @@ func TestESLongConstInitialiserElided(t *testing.T) {
 
 // TypeScript and JavaScript constants follow one rule: a value that is short
 // and on one line prints as written; one that spans lines only by layout
-// prints joined when that fits the cap; anything else prints a placeholder
-// of its kind (a call keeps its callee, `new` its class); --implementation=1
+// prints joined when that fits the cap; an object literal with a named
+// member prints its shape; anything else prints a placeholder of its kind (a
+// call keeps its callee, `new` its class); --implementation=1
 // prints the whole initializer. A comment or a multi-line literal is not
 // layout. A JavaScript object literal no longer prints its keys alone
 // (`{ a, b }` reads as shorthand).
@@ -319,14 +323,14 @@ func TestESConstantValuePlaceholders(t *testing.T) {
 		"export const P1 = { a: 1 }",
 		"export const P2 = { a: 1, b: 'x' }",
 		"export const api = { get(url) { return url; }, post: (url, body) => body }",
-		"export const routes = {...}",
+		"export const routes = { home: {...}, about: {...} }",
 		"export let list = [1, 2]",
 		"export const store = configureStore(...)",
 		"export const schema = z.object({ name: z.string() }).strict()",
 		"export const cache = new Map(...)",
 		"export const Box = styled.div`...`",
 		"export var sum = 1 + 2",
-		"export const noted = {...}",
+		"export const noted = { a: ... }",
 	}
 	for _, name := range []string{"consts.ts", "consts.js"} {
 		assert.Equal(t, want, distillES(t, name, src, esDefault), name)
@@ -336,7 +340,7 @@ func TestESConstantValuePlaceholders(t *testing.T) {
 		assert.Contains(t, impl, "export const store = configureStore({", name)
 		assert.Contains(t, impl, "export var sum = 1 +", name)
 		assert.Contains(t, impl, "    a: 1, // first", name)
-		assert.NotContains(t, impl, "export const routes = {...}", name)
+		assert.NotContains(t, impl, "export const routes = { home: {...}, about: {...} }", name)
 	}
 }
 
@@ -602,6 +606,70 @@ func TestESDestructuringDeclaration(t *testing.T) {
 	assert.Contains(t, out["jsonl"], `"name":"{ useUser, useLogin }"`)
 	assert.Contains(t, out["json-structured"], `"name": "[a, b]"`)
 	assert.Contains(t, out["xml"], `<field name="{ q }" visibility="public" modifiers="final" default="obj2"/>`)
+}
+
+// An object literal over the cap keeps its member list (R1: the tester's
+// repro from react-redux-realworld's agent.js and bulletproof-react's api
+// and paths printed {...}): each member with its value left out by kind, a
+// function with its signature, a nested object as {...}; `as const` stays;
+// a huge literal stops at MaxShapeLen with a final `...`. It is the same in
+// a class field and `export default`, --implementation=1 prints the whole
+// value, and the structured formats carry the shape.
+func TestESObjectShape(t *testing.T) {
+	src := "const requests = {\n" +
+		"  del: url =>\n    superagent.del(`${API_ROOT}${url}`).use(tokenPlugin).then(responseBody),\n" +
+		"  put: (url, body) =>\n    superagent.put(`${API_ROOT}${url}`, body).use(tokenPlugin).then(responseBody),\n" +
+		"};\n" +
+		"export const api = {\n  get(url, options) {\n    return fetchApi(url, { ...options, method: 'GET' });\n  },\n" +
+		"  post(url, body, options) {\n    return fetchApi(url, { ...options, method: 'POST', body });\n  },\n};\n" +
+		"export const paths = {\n  home: {\n    path: '/',\n    getHref: () => '/',\n  },\n" +
+		"  auth: {\n    login: { path: '/auth/login', getHref: (to) => `/auth/login?to=${to}` },\n  },\n}%s;\n" +
+		"export class Store {\n  static routes = {\n    home: { path: '/', title: 'Home' },\n    about: { path: '/about', title: 'About us' },\n  };\n}\n" +
+		"export default {\n  name: 'app',\n  routes: [{ path: '/', component: Home }, { path: '/about', component: About }],\n};\n"
+	want := []string{
+		"const requests = { del: url => ..., put: (url, body) => ... }",
+		"export const api = { get(url, options), post(url, body, options) }",
+		"export const paths = { home: {...}, auth: {...} }%s",
+		"",
+		"export class Store {",
+		"    %sstatic routes = { home: {...}, about: {...} }",
+		"}",
+		"export default { name: ..., routes: [...] }",
+	}
+	for name, prefix := range map[string]string{"shape.js": "", "shape.ts": "public "} {
+		wrapper := "" // `as const` is TypeScript
+		if name == "shape.ts" {
+			wrapper = " as const"
+		}
+		w := append([]string{}, want...)
+		w[2] = fmt.Sprintf(w[2], wrapper)
+		w[5] = fmt.Sprintf(w[5], prefix)
+		code := fmt.Sprintf(src, wrapper)
+		assert.Equal(t, w, distillES(t, name, code, esAll), name)
+		impl := distillES(t, name, code, esImpl)
+		assert.Contains(t, impl, "export const api = {", name)
+		assert.Contains(t, impl, "    get(url, options) {", name)
+		assert.Contains(t, impl, "}"+wrapper, name)
+	}
+
+	var b strings.Builder
+	b.WriteString("export const dict = {\n")
+	for i := 0; i < 500; i++ {
+		fmt.Fprintf(&b, "  key%03d: %d,\n", i, i)
+	}
+	b.WriteString("};\n")
+	for _, name := range []string{"dict.js", "dict.ts"} {
+		lines := distillES(t, name, b.String(), esDefault)
+		require.Len(t, lines, 1)
+		assert.True(t, strings.HasPrefix(lines[0], "export const dict = { key000: ..., key001: ..., "), name)
+		assert.True(t, strings.HasSuffix(lines[0], ": ..., ... }"), name)
+		assert.LessOrEqual(t, utf8.RuneCountInString(lines[0]), len("export const dict = ")+esutil.MaxShapeLen, name)
+	}
+
+	file, err := typescript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(fmt.Sprintf(src, " as const")), "shape.ts", esDefault)
+	require.NoError(t, err)
+	out := structuredOutputs(t, file)
+	assert.Contains(t, out["jsonl"], `"default":"{ get(url, options), post(url, body, options) }"`)
 }
 
 // A class or interface that opens the file prints no blank line above it,

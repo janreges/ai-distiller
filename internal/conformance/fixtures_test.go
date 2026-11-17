@@ -81,12 +81,17 @@ var fixtures = []fixture{
 		check{Cap: "import-equals-alias-unfiltered", Flags: []string{"--filter-imports=false"},
 			Contains: []string{"import ConfAliasGone = confNs.ConfUnused"}},
 		check{Cap: "export-as-namespace", Contains: []string{"export as namespace ConfLib"}},
-		check{Cap: "export-value-placeholder", Contains: []string{"export = {...}"}, NotContains: []string{"confExportEq"}},
+		check{Cap: "export-value-shape", Contains: []string{"export = { confExportEqA: ..., confExportEqB: ..., confExportEqC: [...] }\n"},
+			NotContains: []string{"'aaaaaaaaaaaaaaaaaaaa'"}},
 		check{Cap: "export-value-implementation", Flags: []string{"--implementation=1"},
 			Contains: []string{"export = {\n    confExportEqA: 'aaaaaaaaaaaaaaaaaaaa',\n"}},
 		check{Cap: "const-value-placeholder", Contains: []string{
 			"export const confHandlers = [...]\n",
-			"export const confRoles = {...} as const\n"}},
+			"export const confRoles = { confAdmin: ... } as const\n"}},
+		check{Cap: "const-value-shape", Contains: []string{
+			"export const confApi = { confGet: (confUrl: string) => ..., confPut: (confUrl: string, confData: unknown) => ..., " +
+				"confSave(confUser: string): void, confPaths: {...} }\n"},
+			NotContains: []string{"confAgent"}},
 		check{Cap: "const-value-joined", Contains: []string{
 			"export const confPolicies = { confCanEdit: (confU: string) => true }\n",
 			"export const confStore = confConfigure({ confReducer: confRoot })\n",
@@ -221,8 +226,8 @@ var fixtures = []fixture{
 			"export function confJsdocOpen(confBroken, confFine: string) -> number"}},
 		check{Cap: "const-value-placeholder", Contains: []string{
 			"export const confShape = { confA: 1, confB: \"x\" }\n",
-			"export const confJsMap = {...}\n"},
-			NotContains: []string{"{ confA, confB }", "confRun"}},
+			"export const confJsMap = { confKey: ..., confRun(confArg) }\n"},
+			NotContains: []string{"{ confA, confB }", "return confArg"}},
 		check{Cap: "const-value-joined", Contains: []string{
 			"export const confJsJoined = { confA: 1, confB: \"x\" }\n",
 			"export const confJsGetter = { get confValue() }\n",
@@ -230,6 +235,9 @@ var fixtures = []fixture{
 			"export const confJsHandlers = { confClick: () => {...}, confView: (confS) => (confWrap(confS)) }\n"},
 			NotContains: []string{"return this.confV", "confA = 1 confB = 2", "confDo() confLog()"}},
 		check{Cap: "destructuring-declaration", Contains: []string{"export const { confDestA, confDestB } = confMakePair()\n"}},
+		check{Cap: "const-value-shape", Contains: []string{
+			"export const confJsApi = { confGet: confUrl => ..., confPut: (confUrl, confData) => ..., confSave(confUser), confPaths: {...} }\n"},
+			NotContains: []string{"confAgent"}},
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confJsMap = {\n    confKey: 1, // a comment is not layout\n    confRun(confArg) { return confArg; },\n}\n"}},
 		check{Cap: "class-field-value", Contains: []string{

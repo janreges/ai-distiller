@@ -118,9 +118,15 @@
   function or function expression reads `{...}` (an expression body `...`)
   after its arrow or parameters (`() => {...}`, `function () {...}`), a
   method keeps its signature (`{ get value() }`)
-  (`internal/language/esutil/esutil.go#Value`); else a placeholder of its
-  kind (`internal/language/esutil/esutil.go#Placeholder`): `{...}`, `[...]`,
-  `configureStore(...)`, `z.object(...).strict()`, `new Map(...)`,
+  (`internal/language/esutil/esutil.go#Value`); else, for an object literal
+  with a named member (also inside `as const` or `satisfies T`), its shape:
+  the members in source order, each value left out by its kind (a function
+  its signature, `del: url => ...`, `current()`; any other value its
+  placeholder), at most `internal/language/esutil/esutil.go#MaxShapeLen`
+  (400) characters, the rest a final `...`
+  (`internal/language/esutil/esutil.go#objectShape`); else a placeholder of
+  its kind (`internal/language/esutil/esutil.go#Placeholder`): `{...}`,
+  `[...]`, `configureStore(...)`, `z.object(...).strict()`, `new Map(...)`,
   ``styled.div`...` ``, `{...} as const`, else `...`. The whole initializer
   is `Implementation` whenever `DefaultValue` differs from it
   (`internal/language/esutil/esutil.go#Initializer`). A class field's

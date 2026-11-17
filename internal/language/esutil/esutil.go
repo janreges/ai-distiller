@@ -20,6 +20,10 @@ import (
 // joined value and a placeholder (Placeholder).
 const MaxValueLen = 80
 
+// MaxShapeLen bounds the shape form of an object literal (Value), in
+// characters: the members that would make it longer read a final `...`.
+const MaxShapeLen = 400
+
 // Initializer returns how the initializer of a variable or class field, or
 // the expression of `export default` or `export =`, prints by default, and
 // the initializer as written when that differs, which prints with
@@ -58,11 +62,15 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //     (`setToken: _token => {...}`, `(() => {...})()`, `function () {...}`;
 //     an expression body reads ...), a method's is left out
 //     (`{ get value() }`);
+//   - an object literal with a named member (also inside `as const` or
+//     `satisfies T`), its shape: its members in source order on one line,
+//     each value left out by its kind (objectShape), at most MaxShapeLen
+//     characters long;
 //   - else its Placeholder.
 //
 // The work is linear in the size of the value: joining stops as soon as the
-// result is longer than MaxValueLen, and only a value whose joined form fits
-// is checked for comments and literals.
+// result is longer than MaxValueLen, only a value whose joined form fits
+// is checked for comments and literals, and the shape stops at MaxShapeLen.
 func Value(node *sitter.Node, source []byte) (string, bool) {
 	raw := source[node.StartByte():node.EndByte()]
 	if len(raw) <= capBytes && bytes.IndexByte(raw, '\n') < 0 && fitsCap(raw) {
@@ -76,7 +84,158 @@ func Value(node *sitter.Node, source []byte) (string, bool) {
 			break // the same comment or literal is in the other form too
 		}
 	}
+	if s, ok := shape(node, source); ok {
+		return s, true
+	}
 	return Placeholder(node, source), true
+}
+
+// shape returns the shape of an object literal (objectShape), also of one
+// inside `as T` or `satisfies T`, which stays after it when it is at most
+// MaxValueLen long (`{ home: {...}, auth: {...} } as const`), and false for
+// any other value or an object literal without a named member.
+func shape(node *sitter.Node, source []byte) (string, bool) {
+	switch node.Kind() {
+	case "object":
+		return objectShape(node, source)
+	case "as_expression", "satisfies_expression":
+		inner := node.NamedChild(0)
+		if inner == nil {
+			return "", false
+		}
+		s, ok := shape(inner, source)
+		if !ok {
+			return "", false
+		}
+		tail := strings.Join(strings.Fields(string(source[inner.EndByte():node.EndByte()])), " ")
+		if tail != "" && width(tail) <= MaxValueLen {
+			s += " " + tail
+		}
+		return s, true
+	}
+	return "", false
+}
+
+// objectShape returns an object literal's members in source order on one
+// line, each value left out by its kind:
+//
+//	del: url => superagent.del(url)      del: url => ...
+//	save: (user) => { ... }              save: (user) => {...}
+//	current() { ... }                    current()
+//	home: { path: '/' }                  home: {...}
+//	store: configureStore({ ... })       store: configureStore(...)
+//	a, ...rest                           a, ...rest (as written)
+//	...makeDefaults({ ... })             ...makeDefaults(...)
+//
+// A function keeps its signature with its body left out, as in a
+// Signature; any other value reads its Placeholder, and a shorthand member or a spread of
+// a short value prints as written. Comments are left out. Once a member
+// would make the shape longer than MaxShapeLen, it and the members after it
+// read a final `...`. It returns false when no member has a name: the
+// literal holds only spreads or computed keys (`[k]: v`), or no member
+// fits.
+func objectShape(node *sitter.Node, source []byte) (string, bool) {
+	// The members, read with a cursor (a step each) and only as far as the
+	// shape goes: a member is printed once it is known whether one follows.
+	cursor := node.Walk()
+	defer cursor.Close()
+	more := cursor.GotoFirstChild()
+	next := func() *sitter.Node {
+		for ; more; more = cursor.GotoNextSibling() {
+			if n := cursor.Node(); n.IsNamed() && n.Kind() != "comment" {
+				more = cursor.GotoNextSibling()
+				return n
+			}
+		}
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString("{ ")
+	w, n, named := 2, 0, false
+	for m, after := next(), (*sitter.Node)(nil); m != nil; m = after {
+		after = next()
+		part, ok := memberShape(m, source)
+		sep := ""
+		if n > 0 {
+			sep = ", "
+		}
+		// Room for the closing ` }`, and for `, ...` when more follow.
+		rest := 2
+		if after != nil {
+			rest = 7
+		}
+		pw := width(sep + part)
+		if !ok || w+pw+rest > MaxShapeLen {
+			if n == 0 {
+				return "", false
+			}
+			b.WriteString(", ...")
+			break
+		}
+		b.WriteString(sep + part)
+		w += pw
+		n++
+		named = named || hasName(m)
+	}
+	if !named {
+		return "", false
+	}
+	b.WriteString(" }")
+	return b.String(), true
+}
+
+// memberShape returns how a member of an object literal reads in its shape
+// (objectShape), and false when that is longer than MaxShapeLen.
+func memberShape(m *sitter.Node, source []byte) (string, bool) {
+	oneLine := func(n *sitter.Node) (string, bool) {
+		s := &signer{source: source, prevEnd: n.StartByte(), limit: 4 * MaxShapeLen}
+		s.walk(n)
+		return s.b.String(), !s.over && width(s.b.String()) <= MaxShapeLen
+	}
+	switch m.Kind() {
+	case "pair":
+		key, value := m.ChildByFieldName("key"), m.ChildByFieldName("value")
+		if key == nil || value == nil {
+			return oneLine(m)
+		}
+		k, ok := oneLine(key)
+		if !ok {
+			return "", false
+		}
+		if IsFunction(unwrap(value)) { // also `((a) => a) as F`
+			v, ok := oneLine(value)
+			return k + ": " + v, ok
+		}
+		return k + ": " + Placeholder(value, source), true
+	case "method_definition":
+		return oneLine(m) // its body is left out: `current()`, `get value()`
+	case "spread_element":
+		arg := m.NamedChild(0)
+		if arg == nil {
+			return oneLine(m)
+		}
+		if raw := source[arg.StartByte():arg.EndByte()]; len(raw) <= capBytes && bytes.IndexByte(raw, '\n') < 0 && fitsCap(raw) {
+			return "..." + string(raw), true
+		}
+		return "..." + Placeholder(arg, source), true
+	}
+	return oneLine(m) // a shorthand member: as written
+}
+
+// hasName reports whether m, a member of an object literal, has a name: a
+// key or method name that is not computed, or a shorthand member.
+func hasName(m *sitter.Node) bool {
+	switch m.Kind() {
+	case "pair":
+		key := m.ChildByFieldName("key")
+		return key != nil && key.Kind() != "computed_property_name"
+	case "method_definition":
+		name := m.ChildByFieldName("name")
+		return name != nil && name.Kind() != "computed_property_name"
+	case "shorthand_property_identifier":
+		return true
+	}
+	return false
 }
 
 // capBytes is the length in bytes past which a value is over the cap for
