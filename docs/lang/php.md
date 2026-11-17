@@ -33,7 +33,7 @@ PHP support in AI Distiller is designed to extract the essential structure of PH
 | **Nullable types** | ✅ Full | `?string` syntax |
 | **`never`, `static`, `mixed`** | ✅ Full | Printed as return types (`b(): never`) |
 | **Variadic and by-reference** | ✅ Full | `make(int ...$ids)`, `sort(array &$items)`, a by-reference return as `public &ref(): array`; a `@param mixed ...$args` docblock also marks a plain `$args` variadic |
-| **Array types** | ✅ Full | Via PHPDoc: `array<K,V>`, `list<T>` (printed as `T[]`); a one-line array shape (`array{id: int}`) prints in the signature, a multi-line one stays in the docblock |
+| **Array types** | ✅ Full | Via PHPDoc: `array<K,V>`, `list<T>` (printed as `T[]` when it is the whole type; a union such as `array<int>\|list<string>` prints as written); a one-line array shape (`array{id: int}`) prints in the signature, a multi-line one stays in the docblock |
 | **Advanced types** | ✅ Full | `class-string<T>`, `key-of<>`, `value-of<>` from `@param` and `@return` |
 | **Default values** | ✅ Full | Parameter defaults preserved |
 

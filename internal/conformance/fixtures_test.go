@@ -500,6 +500,10 @@ var fixtures = []fixture{
 		check{Cap: "phpdoc-type-only", Contains: []string{
 			"    public array<int, string> $confNames;\n",
 			"    public confDescribed(array<string, int> $confMap): string\n"}},
+		// A union of generics prints as written, never cut into
+		// `int>|list<string[]`.
+		check{Cap: "phpdoc-generic-union", Contains: []string{
+			"    public confUnion(): array<int>|list<string>\n"}},
 		// A private constructor without parameters prints with --private=1
 		// (the class is not instantiable from outside); a public one never.
 		check{Cap: "private-empty-constructor", Flags: []string{"--private=1"}, Contains: []string{

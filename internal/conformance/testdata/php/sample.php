@@ -62,6 +62,11 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
         return '';
     }
 
+    /** @return array<int>|list<string> The conf values */
+    public function confUnion() {
+        return [];
+    }
+
     public function __call($confMethod, $confArgs) {
         return null;
     }

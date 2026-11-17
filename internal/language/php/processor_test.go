@@ -860,6 +860,44 @@ class C {
 	}
 }
 
+// `array<T>` and `list<T>` print as `T[]` only when the generic is the whole
+// type; in a union of generics each member prints as written (the `>` of the
+// first member is not the end of the type).
+func TestPHP_DocblockGenericUnionPrintsAsWritten(t *testing.T) {
+	src := `<?php
+class U {
+    /**
+     * @return array<int>|list<string> The values
+     */
+    public function a() {}
+
+    /**
+     * @param array<User>|Collection<User> $users The users
+     */
+    public function b($users) {}
+
+    /** @var list<int>|array<string> the ids */
+    public $ids;
+
+    /** @return list<string> */
+    public function c() {}
+
+    /** @return array<int, array{a: int}> */
+    public function d() {}
+}
+`
+	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
+	for _, want := range []string{
+		"    public a(): array<int>|list<string>\n",
+		"    public b(array<User>|Collection<User> $users)\n",
+		"    public list<int>|array<string> $ids;\n",
+		"    public c(): string[]\n",
+		"    public d(): array<int, array{a: int}>\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+}
+
 // A private or protected constructor without parameters prints when its
 // visibility is asked for: it tells the reader the class cannot be
 // instantiated from outside. A public one without parameters never prints.

@@ -304,6 +304,27 @@ func isThisType(t string) bool {
 	return rest == "" || (rest[0] != '_' && !unicode.IsLetter(rune(rest[0])) && !unicode.IsDigit(rune(rest[0])))
 }
 
+// closingAngle returns the index of the `>` that closes the `<` at open, or
+// -1. Brackets of other kinds nest inside it (`array<int, array{a: int}>`).
+func closingAngle(s string, open int) int {
+	depth := 0
+	for i := open; i < len(s); i++ {
+		switch s[i] {
+		case '<', '(', '[', '{':
+			depth++
+		case '>', ')', ']', '}':
+			depth--
+			if depth == 0 {
+				if s[i] == '>' {
+					return i
+				}
+				return -1
+			}
+		}
+	}
+	return -1
+}
+
 // normalizeArrayType normalizes array type notation from PHPDoc
 // Converts array<User> to User[], keeps User[] as is
 // For associative arrays like array<string, User>, keeps the full notation
@@ -311,7 +332,12 @@ func (p *TreeSitterProcessor) normalizeArrayType(typeName string) string {
 	// Handle generic array notation: array<Type> or list<Type>
 	if (strings.HasPrefix(typeName, "array<") || strings.HasPrefix(typeName, "list<")) && strings.HasSuffix(typeName, ">") {
 		start := strings.Index(typeName, "<")
-		end := strings.LastIndex(typeName, ">")
+		end := closingAngle(typeName, start)
+		if end != len(typeName)-1 {
+			// `array<int>|list<string>`: the generic does not span the
+			// whole type, which stays as written
+			return typeName
+		}
 		if start != -1 && end > start {
 			innerType := typeName[start+1 : end]
 
