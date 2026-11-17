@@ -158,6 +158,7 @@ components and callbacks" below).
 - ✅ **Generator functions** print `function* name()` (`async function* name()`), generator methods `*name()` (`async *name()`, `static *name()`)
 - ✅ **JSDoc type extraction** for parameters, return values and variables (`@type`)
 - ✅ **Private members** detection: `#private` names, and class members whose name starts with `_` unless their JSDoc says `@public`
+- ✅ **Class field names** print as written: `'quoted-key' = 4`, `[computed] = 5`, `123 = 6`
 - ✅ **JSDoc blocks** printed by default above the declaration they document; `//` and `/* */` comments with `--comments=1`
 
 ### Partially Supported Features

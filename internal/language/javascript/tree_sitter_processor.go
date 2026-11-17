@@ -731,25 +731,22 @@ func (p *TreeSitterProcessor) processField(node *sitter.Node, file *ir.Distilled
 		}
 	}
 
-	// Process field parts
 	for i := 0; i < int(node.ChildCount()); i++ {
-		child := node.Child(uint(i))
-		switch child.Kind() {
-		case "static":
+		if node.Child(uint(i)).Kind() == "static" {
 			isStatic = true
-
+		}
+	}
+	// The name as written: a name, #name, 'quoted', [computed] or a number.
+	if name := node.ChildByFieldName("property"); name != nil {
+		field.Name = p.getNodeText(name)
+		switch name.Kind() {
+		case "private_property_identifier":
+			field.Visibility = ir.VisibilityPrivate
 		case "property_identifier":
-			field.Name = p.getNodeText(child)
 			// Underscore convention: private unless JSDoc says otherwise
 			if isUnderscorePrivate(field.Name) && field.Visibility == ir.VisibilityPublic && !p.jsdocMarksPublic(nodeLine) {
 				field.Visibility = ir.VisibilityPrivate
 			}
-
-		case "private_property_identifier":
-			// Private field with # prefix
-			field.Name = p.getNodeText(child)
-			field.Visibility = ir.VisibilityPrivate
-
 		}
 	}
 	// The initializer follows the rule of a variable's

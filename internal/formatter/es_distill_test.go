@@ -439,3 +439,14 @@ func TestESValueCapCountsCharacters(t *testing.T) {
 		}, distillES(t, name, src, esDefault), name)
 	}
 }
+
+// A class field's name prints as written (the reviewer's input; esAll keeps
+// the class that is not exported, as --internal=1 does), and a decorator is
+// not its initializer.
+func TestESClassFieldNameAsWritten(t *testing.T) {
+	src := "class Q {\n  'quoted-key' = 4;\n  [computed] = 5;\n  123 = 6;\n  @observable obs = 3;\n}\n"
+	assert.Equal(t, []string{"", "class Q {", "    'quoted-key' = 4", "    [computed] = 5", "    123 = 6", "    obs = 3", "}"},
+		distillES(t, "f3.js", src, esAll))
+	assert.Equal(t, []string{"", "class Q {", "    public 'quoted-key' = 4", "    public [computed] = 5", "    public 123 = 6", "    public obs = 3", "}"},
+		distillES(t, "f3.ts", src, esAll))
+}

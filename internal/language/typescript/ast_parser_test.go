@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -127,6 +128,20 @@ func TestTS_ClassFieldInitializer(t *testing.T) {
 		assert.Equal(t, want[0], fields[name].DefaultValue, name)
 		assert.Equal(t, want[1], fields[name].Implementation, name)
 	}
+}
+
+// A class field's name prints as written: a quoted, computed or numeric key
+// too, and the field's own name, not the name its initializer holds.
+func TestTS_ClassFieldNameAsWritten(t *testing.T) {
+	f := parseTS(t, "class Q {\n  'quoted-key' = 4;\n  [computed] = 5;\n  123 = 6;\n  foo = bar;\n  @observable obs = 3;\n  private p = 1;\n}\n")
+	cls := f.Children[0].(*ir.DistilledClass)
+	var got []string
+	for _, c := range cls.Children {
+		fld := c.(*ir.DistilledField)
+		got = append(got, fmt.Sprintf("%s %s = %s", fld.Visibility, fld.Name, fld.DefaultValue))
+	}
+	assert.Equal(t, []string{"public 'quoted-key' = 4", "public [computed] = 5", "public 123 = 6",
+		"public foo = bar", "public obs = 3", "private p = 1"}, got)
 }
 
 func TestTS_PrivateHashField(t *testing.T) {

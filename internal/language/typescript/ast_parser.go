@@ -907,25 +907,16 @@ func (p *ASTParser) parseField(node *sitter.Node) *ir.DistilledField {
 			field.Modifiers = append(field.Modifiers, ir.ModifierReadonly)
 		case "?":
 			field.Modifiers = append(field.Modifiers, ir.ModifierOptional)
-		case "property_name":
-			if nameChild := child.Child(0); nameChild != nil {
-				switch nameChild.Kind() {
-				case "identifier", "property_identifier":
-					field.Name = p.nodeText(nameChild)
-				case "private_property_identifier":
-					field.Name = p.nodeText(nameChild)
-					field.Visibility = ir.VisibilityPrivate
-				}
-			}
-		case "property_identifier":
-			field.Name = p.nodeText(child)
-		case "private_property_identifier":
-			field.Name = p.nodeText(child)
-			field.Visibility = ir.VisibilityPrivate
 		case "type_annotation":
 			field.Type = p.typeFromAnnotation(child)
-		case "identifier": // For simple field declarations
-			field.Name = p.nodeText(child)
+		}
+	}
+	// The name as written: a name, #name, 'quoted', [computed] or a number.
+	// (Not any identifier child: `foo = bar` has the initializer `bar`.)
+	if name := node.ChildByFieldName("name"); name != nil {
+		field.Name = p.nodeText(name)
+		if strings.HasPrefix(field.Name, "#") {
+			field.Visibility = ir.VisibilityPrivate
 		}
 	}
 

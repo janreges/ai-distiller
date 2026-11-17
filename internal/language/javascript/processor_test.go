@@ -2,6 +2,7 @@ package javascript
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -499,7 +500,7 @@ func TestJS_ClassFieldInitializer(t *testing.T) {
 	long := strings.Repeat("x", 100)
 	f := parseJS(t, "class A {\n  static cfg = {\n    a: 1,\n  };\n  h = (e) => {\n    go(e);\n  };\n"+
 		"  g = async function named(x) {\n    return x;\n  };\n  d = debounce((e) => {\n    go(e);\n  }, 300);\n"+
-		"  list = [\n    '"+long+"',\n  ];\n  short = 1;\n  bare;\n}\n")
+		"  list = [\n    '"+long+"',\n  ];\n  short = 1;\n  bare;\n  @observable obs = 3;\n}\n")
 	var cls *ir.DistilledClass
 	for _, c := range f.Children {
 		if k, ok := c.(*ir.DistilledClass); ok {
@@ -521,11 +522,26 @@ func TestJS_ClassFieldInitializer(t *testing.T) {
 		"list":  {"[...]", "[\n    '" + long + "',\n  ]"},
 		"short": {"1", ""},
 		"bare":  {"", ""},
+		"obs":   {"3", ""},
 	} {
 		require.Contains(t, fields, name)
 		assert.Equal(t, want[0], fields[name].DefaultValue, name)
 		assert.Equal(t, want[1], fields[name].Implementation, name)
 	}
+}
+
+// A class field's name prints as written: a quoted, computed or numeric key
+// too, not only an identifier.
+func TestJS_ClassFieldNameAsWritten(t *testing.T) {
+	f := parseJS(t, "class Q {\n  'quoted-key' = 4;\n  [computed] = 5;\n  123 = 6;\n  #priv = 7;\n  _under = 8;\n  foo = bar;\n}\n")
+	cls := f.Children[0].(*ir.DistilledClass)
+	var got []string
+	for _, c := range cls.Children {
+		fld := c.(*ir.DistilledField)
+		got = append(got, fmt.Sprintf("%s %s = %s", fld.Visibility, fld.Name, fld.DefaultValue))
+	}
+	assert.Equal(t, []string{"public 'quoted-key' = 4", "public [computed] = 5", "public 123 = 6",
+		"private #priv = 7", "private _under = 8", "public foo = bar"}, got)
 }
 
 // A variable whose value is a plain name keeps its own name.
