@@ -504,6 +504,10 @@ var fixtures = []fixture{
 		// `int>|list<string[]`.
 		check{Cap: "phpdoc-generic-union", Contains: []string{
 			"    public confUnion(): array<int>|list<string>\n"}},
+		// A type joined with spaces stays whole: `static | $this` and a
+		// callable with ` : ` before its return type.
+		check{Cap: "phpdoc-spaced-join", Contains: []string{
+			"    public confSpaced(callable(int) : void $confCb): static | $this\n"}},
 		// A private constructor without parameters prints with --private=1
 		// (the class is not instantiable from outside); a public one never.
 		check{Cap: "private-empty-constructor", Flags: []string{"--private=1"}, Contains: []string{

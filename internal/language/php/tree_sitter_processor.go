@@ -238,12 +238,14 @@ func (p *TreeSitterProcessor) parsePHPDoc(text string) *PHPDocInfo {
 // its leading type expression and the rest: the parameter name and the
 // description. A type can hold generics (`array<string, int>`), shapes
 // (`array{a: int}`), callable signatures (`callable(int): string`,
-// `Closure(): void`), conditional types in parentheses, quoted literals,
-// unions and intersections (also with spaces around `|` and `&`), `?T`,
-// `static` and `$this`. It ends at the first space outside brackets that is
-// not part of such a join, at a `$` that starts the parameter name, or at the
-// `&` or `...` written before it. ok is false when a bracket opened on the
-// line is not closed there (a shape written over several lines).
+// `\Closure(int) : string`), class constants (`Foo::BAR_*`), conditional
+// types in parentheses, quoted literals, unions and intersections (also with
+// spaces around `|` and `&`), `?T`, `static` and `$this` (`static | $this`).
+// It ends at the first space outside brackets that is not part of such a
+// join, at a colon that is not a callable's (`int: the value`), at a `$` that
+// starts the parameter name, or at the `&` or `...` written before it. ok is
+// false when a bracket opened on the line is not closed there (a shape
+// written over several lines).
 func phpDocType(text string) (typ, rest string, ok bool) {
 	s := strings.TrimSpace(text)
 	depth := 0
@@ -266,10 +268,15 @@ scan:
 				depth--
 			}
 		case depth > 0:
-		case c == '$' && i > 0 && strings.ContainsRune("|&?", rune(s[i-1])) && isThisType(s[i:]):
-			// `Route|$this`
+		case c == '$' && i > 0 && strings.ContainsRune("|&?", rune(lastNonSpace(s[:i]))) && isThisType(s[i:]):
+			// `Route|$this`, `static | $this`
 			i += len("$this") - 1
 		case c == '$' && i > 0, c == '&' && paramStart(s[i+1:]), strings.HasPrefix(s[i:], "..."):
+			end = i
+			break scan
+		case c == ':' && !strings.HasPrefix(s[i:], "::") && (i == 0 || s[i-1] != ':') && lastNonSpace(s[:i]) != ')':
+			// `int: the value`: a colon that does not give a callable its
+			// return type (nor is part of `Foo::BAR`) starts the description
 			end = i
 			break scan
 		case c == ' ' || c == '\t':
@@ -279,7 +286,11 @@ scan:
 			}
 			prev := s[i-1]
 			joinAfter := prev == '|' || prev == '&' || prev == ':'
-			joinBefore := j < len(s) && (s[j] == '|' || (s[j] == '&' && !paramStart(strings.TrimSpace(s[j+1:]))))
+			// `A | B`, `A & B`, and the return type of a callable written
+			// with a space before its colon: `\Closure(int) : string`
+			joinBefore := j < len(s) && (s[j] == '|' ||
+				(s[j] == '&' && !paramStart(strings.TrimSpace(s[j+1:]))) ||
+				(s[j] == ':' && prev == ')'))
 			if j < len(s) && (joinAfter || joinBefore) {
 				i = j - 1
 				continue
@@ -292,6 +303,15 @@ scan:
 		return "", s, false
 	}
 	return strings.TrimSpace(s[:end]), strings.TrimSpace(s[end:]), true
+}
+
+// lastNonSpace returns the last byte of s that is not a space or a tab, or 0.
+func lastNonSpace(s string) byte {
+	t := strings.TrimRight(s, " \t")
+	if t == "" {
+		return 0
+	}
+	return t[len(t)-1]
 }
 
 // isThisType reports whether t starts with the type `$this` (not with a

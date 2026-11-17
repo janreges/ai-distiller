@@ -67,6 +67,14 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
         return [];
     }
 
+    /**
+     * @param callable(int) : void $confCb The conf callback
+     * @return static | $this The conf itself
+     */
+    public function confSpaced(callable $confCb) {
+        return $this;
+    }
+
     public function __call($confMethod, $confArgs) {
         return null;
     }

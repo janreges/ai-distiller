@@ -20,8 +20,11 @@
   take `@param`, `@return` and `@var` types from it.
   `internal/language/php/tree_sitter_processor.go#phpDocType` reads only the
   type expression of a tag (generics, shapes, callable signatures,
-  conditional types, unions, `$this`), never its description; a bracket left
-  open on the line (a multi-line shape) gives no type.
+  conditional types, class constants such as `Foo::BAR_*`, unions, `$this`,
+  also joined with spaces: `static | $this`, `\Closure(int) : string`), never
+  its description; a colon that is not a callable's (`int: the value`) ends
+  the type, and a bracket left open on the line (a multi-line shape) gives no
+  type.
 - Dispatch: `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processNode`
   handles the declaration node types and recurses into any other type. An
   `attribute_list` (`#[...]`) is held and attached to the next declaration as

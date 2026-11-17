@@ -860,6 +860,39 @@ class C {
 	}
 }
 
+// A docblock type joined with spaces stays whole: `static | $this`, and a
+// callable whose return type follows ` : `. A colon that does not give a
+// callable its return type starts the description.
+func TestPHP_DocblockSpacedJoinsStayInTheType(t *testing.T) {
+	src := `<?php
+class V {
+    /** @return static | $this Fluent */
+    public function a() {}
+
+    /**
+     * @param callable(int) : void $cb The callback
+     * @return \Closure(int) : string
+     */
+    public function b(callable $cb) {}
+
+    /** @return int: the value */
+    public function c() {}
+
+    /** @param \Psr\Log\LogLevel::* $level The level */
+    public function d($level) {}
+}
+`
+	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
+	for _, want := range []string{
+		"    public a(): static | $this\n",
+		"    public b(callable(int) : void $cb): \\Closure(int) : string\n",
+		"    public c(): int\n",
+		"    public d(\\Psr\\Log\\LogLevel::* $level)\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+}
+
 // `array<T>` and `list<T>` print as `T[]` only when the generic is the whole
 // type; in a union of generics each member prints as written (the `>` of the
 // first member is not the end of the type).
