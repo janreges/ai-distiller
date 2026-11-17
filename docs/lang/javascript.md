@@ -172,7 +172,7 @@ a variable" below).
 - ✅ **JSDoc blocks** printed by default above the declaration they document; `//` and `/* */` comments with `--comments=1`
 
 ### Partially Supported Features
-- ⚠️ **Complex destructuring** - Shown as patterns, not fully expanded
+- ⚠️ **Complex destructuring** - Shown as patterns, not fully expanded: a destructuring declaration prints its pattern as written, on one line (`const { a, b: c = 1 } = obj`, `const [x, y] = pair()`), as a destructured parameter does
 - ✅ **Arrow functions assigned to a variable** - printed with their keyword and parameters (`const createClient = (apiKey)`, `const quickGet = async (endpoint)`, `let f = (a)`); `=> body` only with `--implementation=1`
 - ✅ **Variables** print with the keyword they were declared with: `const`, `let` or `var`
 - ✅ **Function expressions assigned to a variable** - printed as function expressions (`const fe = function (a)`, `const ge = function* ()`, `const af = async function (x)`); the function's own name (`function named(x)`) is not printed

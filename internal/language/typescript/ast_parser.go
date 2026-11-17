@@ -19,6 +19,10 @@ type ASTParser struct {
 	source   []byte
 	filename string
 	isTSX    bool
+	// bound holds the names that a destructuring declaration binds, by its
+	// field, whose name is the pattern: an export list may export one of
+	// them (publishExportedNames).
+	bound map[*ir.DistilledField][]string
 }
 
 // NewASTParser creates a new tree-sitter TypeScript parser
@@ -31,6 +35,7 @@ func (p *ASTParser) ProcessSource(ctx context.Context, source []byte, filename s
 	p.source = source
 	p.filename = filename
 	p.isTSX = isTSX
+	p.bound = map[*ir.DistilledField][]string{}
 
 	// Set the appropriate language based on file type
 	var lang unsafe.Pointer
@@ -102,7 +107,7 @@ func (p *ASTParser) parseProgram(node *sitter.Node, file *ir.DistilledFile) {
 		}
 		file.Children = appendStatement(file.Children, child, p.parseStatement(child, false))
 	}
-	publishExportedNames(file.Children)
+	publishExportedNames(file.Children, p.bound)
 }
 
 // appendStatement appends to list the nodes parsed from statement. A comment
@@ -264,7 +269,7 @@ func (p *ASTParser) parseNamespaceBody(body *sitter.Node, ambient bool) []ir.Dis
 		}
 		children = appendStatement(children, statement, members)
 	}
-	publishExportedNames(children)
+	publishExportedNames(children, p.bound)
 	return children
 }
 
@@ -500,8 +505,10 @@ func addModifier(node ir.DistilledNode, mod ir.Modifier) {
 // publishExportedNames makes public the declarations in nodes that an export
 // list or `export default <name>` in the same nodes exports (`const q = 1;
 // export { q };`): they belong to the module's API although their own
-// statement has no `export`, so it is not added to them.
-func publishExportedNames(nodes []ir.DistilledNode) {
+// statement has no `export`, so it is not added to them. A destructuring
+// declaration is exported when one of the names it binds (bound) is
+// (`const { q, r } = o; export { q };`).
+func publishExportedNames(nodes []ir.DistilledNode, bound map[*ir.DistilledField][]string) {
 	exported := map[string]bool{}
 	for _, n := range nodes {
 		if exp, ok := n.(*ir.DistilledExport); ok {
@@ -520,6 +527,11 @@ func publishExportedNames(nodes []ir.DistilledNode) {
 			name = d.Name
 		case *ir.DistilledField:
 			name = d.Name
+			for _, b := range bound[d] {
+				if exported[b] {
+					name = b
+				}
+			}
 		case *ir.DistilledClass:
 			name = d.Name
 		case *ir.DistilledInterface:
@@ -1298,13 +1310,15 @@ func (p *ASTParser) typeFromAnnotation(node *sitter.Node) *ir.TypeRef {
 }
 
 // parseVariableDeclaration parses variable declarations. A const or variable
-// initialised with an arrow function and without a type annotation is a
-// function. Any other variable is a field whose DefaultValue and
-// Implementation are esutil.Initializer's: the signature of a function
-// expression, a typed arrow function or a call that takes a function
-// (`forwardRef((props, ref) => ...)`), else the value as written or joined
-// when short, else a placeholder; the Implementation is the initializer as
-// written when that differs.
+// named by an identifier, initialised with an arrow function and without a
+// type annotation is a function. Any other variable is a field whose
+// DefaultValue and Implementation are esutil.Initializer's: the signature of
+// a function expression, a typed arrow function or a call that takes a
+// function (`forwardRef((props, ref) => ...)`), else the value as written or
+// joined when short, else a placeholder; the Implementation is the
+// initializer as written when that differs. A destructuring declaration's
+// name is its pattern as written, on one line (`{ useUser, useLogin }`,
+// `[a, b]`), and the names it binds are kept in p.bound.
 func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool) []ir.DistilledNode {
 	var nodes []ir.DistilledNode
 	// The keyword as written: const is final, let and var are their own.
@@ -1317,17 +1331,19 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 			continue
 		}
 
+		// The name: an identifier or a destructuring pattern. It is read from
+		// its own field, so an identifier in the value is not taken for it.
+		nameNode := child.ChildByFieldName("name")
+		pattern := nameNode != nil && nameNode.Kind() != "identifier"
 		value := child.ChildByFieldName("value")
 		arrowFunc := value
-		if arrowFunc != nil && (arrowFunc.Kind() != "arrow_function" || child.ChildByFieldName("type") != nil) {
+		if arrowFunc != nil && (arrowFunc.Kind() != "arrow_function" || child.ChildByFieldName("type") != nil || pattern) {
 			arrowFunc = nil
 		}
 		if arrowFunc != nil {
 			// This is a function, not a field
 			fn := p.parseArrowFunction(arrowFunc, isExported)
 			if fn != nil {
-				// Get the function name from the variable declarator
-				nameNode := p.findChild(child, "identifier")
 				if nameNode != nil {
 					fn.Name = p.nodeText(nameNode)
 					// Check for underscore prefix indicating private
@@ -1367,9 +1383,11 @@ func (p *ASTParser) parseVariableDeclaration(node *sitter.Node, isExported bool)
 				field.Modifiers = append(field.Modifiers, ir.ModifierExport)
 			}
 
-			// Parse variable declarator
-			nameNode := p.findChild(child, "identifier")
-			if nameNode != nil {
+			switch {
+			case pattern:
+				field.Name = esutil.Signature(nameNode, p.source)
+				p.bound[field] = esutil.BoundNames(nameNode, p.source)
+			case nameNode != nil:
 				field.Name = p.nodeText(nameNode)
 				// Check for underscore prefix indicating private
 				if strings.HasPrefix(field.Name, "_") && !isExported {

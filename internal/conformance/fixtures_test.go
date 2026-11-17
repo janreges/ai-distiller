@@ -93,6 +93,10 @@ var fixtures = []fixture{
 			"export const confCounter = { confInc() }\n",
 			"export const confOnce = (() => {...})()\n"},
 			NotContains: []string{"this.confN++ this.confSave()", "confA() confB()"}},
+		check{Cap: "destructuring-declaration", Contains: []string{"export const { confDestA, confDestB } = confMakePair()\n"},
+			NotContains: []string{"confDestHidden", "const  ="}},
+		check{Cap: "destructuring-declaration-internal", Flags: []string{"--internal=1"},
+			Contains: []string{"const { confDestHidden } = confMakePair()\n"}},
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confPolicies = {\n    confCanEdit: (confU: string) => true,\n}\n",
 			"export const confStore = confConfigure({\n    confReducer: confRoot,\n})\n"}},
@@ -225,6 +229,7 @@ var fixtures = []fixture{
 			"export const ConfJsKlass = class {...}\n",
 			"export const confJsHandlers = { confClick: () => {...}, confView: (confS) => (confWrap(confS)) }\n"},
 			NotContains: []string{"return this.confV", "confA = 1 confB = 2", "confDo() confLog()"}},
+		check{Cap: "destructuring-declaration", Contains: []string{"export const { confDestA, confDestB } = confMakePair()\n"}},
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confJsMap = {\n    confKey: 1, // a comment is not layout\n    confRun(confArg) { return confArg; },\n}\n"}},
 		check{Cap: "class-field-value", Contains: []string{

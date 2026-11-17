@@ -583,6 +583,40 @@ func TestTS_OptionalReadonlyAndIndexSignatures(t *testing.T) {
 	}, members(f.Children[1].(*ir.DistilledClass).Children))
 }
 
+// A destructuring declaration is a field named by its pattern as written, on
+// one line (the name was empty, or an identifier of the value: `const obj =
+// obj`). It is public when exported, by its statement or by an export list
+// that names one of the names it binds, else internal; a pattern whose value
+// is an arrow function destructures that function, so it is a field too.
+func TestTS_DestructuringDeclaration(t *testing.T) {
+	f := parseTS(t, "export const { useUser, useLogin } = configureAuth(authConfig);\n"+
+		"export const [a, b] = pair();\n"+
+		"const {\n  x,\n  y: renamed = DEF,\n  ...rest\n} = obj;\n"+
+		"const { q, r } = obj2;\n"+
+		"export { q };\n"+
+		"export let { m } = n, k = 2;\n"+
+		"const { length } = (s: string) => s;\n")
+	type want struct {
+		name, value string
+		vis         ir.Visibility
+	}
+	var got []want
+	for _, c := range f.Children {
+		if fld, ok := c.(*ir.DistilledField); ok {
+			got = append(got, want{fld.Name, fld.DefaultValue, fld.Visibility})
+		}
+	}
+	assert.Equal(t, []want{
+		{"{ useUser, useLogin }", "configureAuth(authConfig)", ir.VisibilityPublic},
+		{"[a, b]", "pair()", ir.VisibilityPublic},
+		{"{ x, y: renamed = DEF, ...rest }", "obj", ir.VisibilityInternal},
+		{"{ q, r }", "obj2", ir.VisibilityPublic},
+		{"{ m }", "n", ir.VisibilityPublic},
+		{"k", "2", ir.VisibilityPublic},
+		{"{ length }", "(s: string) => s", ir.VisibilityInternal},
+	}, got)
+}
+
 // A const initialised with an untyped arrow function is a function with its
 // type parameters; a typed arrow function, a function expression and a call
 // that takes a function are fields whose DefaultValue is the signature and

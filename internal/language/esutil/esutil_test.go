@@ -317,6 +317,24 @@ func TestLocalNames(t *testing.T) {
 	assert.Empty(t, LocalNames(&ir.DistilledExport{IsDefault: true, Value: "connect(a)(B)"}))
 }
 
+// A destructuring pattern binds the names it holds, not its keys or
+// default values, at any depth.
+func TestBoundNames(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"const { useUser, useLogin } = f();", "useUser useLogin"},
+		{"const [a, b] = f();", "a b"},
+		{"const { a = DEF, b: c, d: { e = 1 }, ...rest } = f();", "a c e rest"},
+		{"const [f = () => g, [h], , ...i] = x;", "f h i"},
+	} {
+		for _, js := range []bool{false, true} {
+			firstStatement(t, tc.src, js, func(stmt *sitter.Node, source []byte) {
+				pattern := stmt.NamedChild(0).ChildByFieldName("name")
+				assert.Equal(t, strings.Fields(tc.want), BoundNames(pattern, source), tc.src)
+			})
+		}
+	}
+}
+
 // bigArray returns an array literal of n objects written as Prettier writes
 // them, one property per line and a trailing comma after each element.
 func bigArray(n int) string {

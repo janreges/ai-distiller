@@ -83,10 +83,14 @@
   `IsExport` (`internal/language/typescript/ast_parser.go#ASTParser.requireArgument`). A declaration that an export
   list or `export default <name>` of the same file or namespace names is
   `public`, without an `export` modifier
-  (`internal/language/typescript/ast_parser.go#publishExportedNames`). A variable whose value
-  is an arrow function and that has no type annotation becomes a
-  `DistilledFunction` with the arrow's type parameters; any other variable is a
-  `DistilledField`. Both carry the declaration's keyword: `const` is the
+  (`internal/language/typescript/ast_parser.go#publishExportedNames`); a
+  destructuring declaration is when the list names one of the names it binds
+  (`internal/language/esutil/esutil.go#BoundNames`). A variable named by an
+  identifier whose value is an arrow function and that has no type
+  annotation becomes a `DistilledFunction` with the arrow's type parameters;
+  any other variable is a `DistilledField`, a destructuring declaration
+  named by its pattern as written, on one line (`{ useUser, useLogin }`).
+  Both carry the declaration's keyword: `const` is the
   modifier `final`, `let` and `var` are `let` and `var`
   (`internal/language/esutil/esutil.go#DeclarationModifier`); the formatter
   prints a function with one of them as `let f = (a: number)`. When the field's value

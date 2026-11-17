@@ -34,11 +34,12 @@
 - Methods and fields are nested in their `DistilledClass`. Getters and setters
   are named `get x` and `set x`, generator methods `*name`; `static` and `async`
   become modifiers.
-- A variable whose value is an arrow function, a `function` expression or a
-  generator function becomes a `DistilledFunction`; a `function` or generator
+- A variable named by an identifier whose value is an arrow function, a
+  `function` expression or a generator function becomes a `DistilledFunction`; a `function` or generator
   expression has `Extensions.JavaScript.IsFunctionExpression`, so the formatter
   prints `const f = function (a)` instead of an arrow. Other variables become
-  `DistilledField`s. The keyword is a modifier: `const` is `final`, `let`
+  `DistilledField`s, a destructuring declaration named by its pattern as
+  written, on one line (`{ useUser, useLogin }`, `[a, b]`). The keyword is a modifier: `const` is `final`, `let`
   and `var` are `let` and `var`. A field whose value is
   a call that takes a function (`forwardRef((props, ref) => ...)`) has the
   call with the function bodies left out as in TypeScript

@@ -453,6 +453,25 @@ func TestJS_ParameterDefaults(t *testing.T) {
 	}, f.Children[0].(*ir.DistilledFunction).Parameters)
 }
 
+// A destructuring declaration is a field named by its pattern as written, on
+// one line, as a parameter's; a pattern whose value is an arrow function
+// destructures that function, so it is a field too.
+func TestJS_DestructuringDeclaration(t *testing.T) {
+	f := parseJS(t, "export const { useUser, useLogin } = configureAuth(authConfig);\n"+
+		"const {\n  x,\n  y: renamed = DEF,\n  ...rest\n} = obj;\n"+
+		"const [a, b] = pair();\n"+
+		"const { length } = (s) => s;\n")
+	var names, values []string
+	for _, c := range f.Children {
+		fld, ok := c.(*ir.DistilledField)
+		require.True(t, ok, "%T", c)
+		names = append(names, fld.Name)
+		values = append(values, fld.DefaultValue)
+	}
+	assert.Equal(t, []string{"{ useUser, useLogin }", "{ x, y: renamed = DEF, ...rest }", "[a, b]", "{ length }"}, names)
+	assert.Equal(t, []string{"configureAuth(authConfig)", "obj", "pair()", "(s) => s"}, values)
+}
+
 // A const initialised with a call that takes a function keeps the call with
 // the function's signature as its value and the whole initializer as its
 // implementation.

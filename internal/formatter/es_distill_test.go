@@ -571,6 +571,39 @@ func TestESSignatureFunctionValuesKeepTheirArrow(t *testing.T) {
 	}
 }
 
+// A destructuring declaration prints its pattern as written, on one line
+// (TypeScript printed an empty name: `export const  = configureAuth(...)`).
+// The import filter reads the pattern: an import used only in its default
+// value stays while the declaration prints. In TypeScript one that is not
+// exported is internal, unless an export list names a name it binds; the
+// structured formats name it by its pattern.
+func TestESDestructuringDeclaration(t *testing.T) {
+	src := "import { configureAuth } from 'react-query-auth'\nimport { DEF } from './d'\n" +
+		"export const { useUser, useLogin } = configureAuth(authConfig)\n" +
+		"export const [a, b] = pair()\n" +
+		"const {\n  x,\n  y: renamed = DEF,\n} = obj\n" +
+		"const { q } = obj2\nexport { q }\n"
+	all := []string{
+		"import { configureAuth } from 'react-query-auth'",
+		"import { DEF } from './d'",
+		"export const { useUser, useLogin } = configureAuth(authConfig)",
+		"export const [a, b] = pair()",
+		"const { x, y: renamed = DEF } = obj",
+		"const { q } = obj2",
+		"export { q }",
+	}
+	assert.Equal(t, all, distillES(t, "d.js", src, esDefault))
+	assert.Equal(t, all, distillES(t, "d.ts", src, esAll))
+	assert.Equal(t, []string{all[0], all[2], all[3], all[5], all[6]}, distillES(t, "d.ts", src, esDefault))
+
+	file, err := typescript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "d.ts", esDefault)
+	require.NoError(t, err)
+	out := structuredOutputs(t, file)
+	assert.Contains(t, out["jsonl"], `"name":"{ useUser, useLogin }"`)
+	assert.Contains(t, out["json-structured"], `"name": "[a, b]"`)
+	assert.Contains(t, out["xml"], `<field name="{ q }" visibility="public" modifiers="final" default="obj2"/>`)
+}
+
 // A class or interface that opens the file prints no blank line above it,
 // also when every import above it is filtered out; one further down is set
 // off by a blank line, unless its doc comment is above it.

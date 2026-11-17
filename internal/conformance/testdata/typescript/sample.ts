@@ -145,6 +145,11 @@ export const confOnce = (() => {
     confA()
     confB()
 })();
+export const {
+    confDestA,
+    confDestB,
+} = confMakePair();
+const { confDestHidden } = confMakePair();
 export const confHandlers = [
     confHttp.get("/conf/with/a/path/long/enough/to/pass/the/value/cap/once/joined", confHandler),
 ];

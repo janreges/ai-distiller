@@ -964,20 +964,27 @@ func (p *TreeSitterProcessor) processVariableDeclarator(node *sitter.Node, file 
 		}
 	}
 
-	// The name: an identifier or a destructuring pattern. The value is read
-	// from its own field, so a value that is a plain name
+	// The name: an identifier or a destructuring pattern, as written on one
+	// line (`{ useUser, useLogin }`, `[a, b]`). The value is read from its
+	// own field, so a value that is a plain name
 	// (`const encode = encodeURIComponent`) does not replace it.
+	pattern := false
 	if name := node.ChildByFieldName("name"); name != nil {
 		field.Name = p.getNodeText(name)
 		// Check for underscore prefix convention
 		if name.Kind() == "identifier" && strings.HasPrefix(field.Name, "_") {
 			field.Visibility = ir.VisibilityPrivate
 		}
+		if name.Kind() != "identifier" {
+			pattern = true
+			field.Name = esutil.Signature(name, p.source)
+		}
 	}
 
 	if child := node.ChildByFieldName("value"); child != nil {
-		// Check if it's a function expression, generator function, or arrow function
-		if child.Kind() == "function_expression" || child.Kind() == "arrow_function" || child.Kind() == "generator_function" {
+		// Check if it's a function expression, generator function, or arrow
+		// function assigned to a name (a pattern destructures it: a field)
+		if !pattern && (child.Kind() == "function_expression" || child.Kind() == "arrow_function" || child.Kind() == "generator_function") {
 			// Store as a function instead
 			fn := &ir.DistilledFunction{
 				BaseNode:   p.nodeLocation(child),

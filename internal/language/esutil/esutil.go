@@ -707,6 +707,37 @@ func isIdentifier(s string) bool {
 	return true
 }
 
+// BoundNames returns the names that pattern, a destructuring pattern,
+// binds, in order: `{ a, b: c, d = 1, ...e }` binds a, c, d and e, and
+// `[f, [g = 2], ...h]` binds f, g and h. A key and a default value bind
+// nothing.
+func BoundNames(pattern *sitter.Node, source []byte) []string {
+	var names []string
+	var walk func(n *sitter.Node)
+	walk = func(n *sitter.Node) {
+		switch n.Kind() {
+		case "identifier", "shorthand_property_identifier_pattern":
+			names = append(names, text(n, source))
+			return
+		case "pair_pattern":
+			if v := n.ChildByFieldName("value"); v != nil {
+				walk(v)
+			}
+			return
+		case "assignment_pattern", "object_assignment_pattern":
+			if l := n.ChildByFieldName("left"); l != nil {
+				walk(l)
+			}
+			return
+		}
+		for i := uint(0); i < n.NamedChildCount(); i++ {
+			walk(n.NamedChild(i))
+		}
+	}
+	walk(pattern)
+	return names
+}
+
 func text(node *sitter.Node, source []byte) string {
 	if node == nil || node.EndByte() > uint(len(source)) {
 		return ""

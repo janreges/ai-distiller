@@ -97,6 +97,10 @@ export const confJsHandlers = {
         confWrap(confS)
     ),
 };
+export const {
+    confDestA,
+    confDestB,
+} = confMakePair();
 export class ConfFields {
     confOnEvent = (confEvent) => {
         confLogEvent(confEvent);
