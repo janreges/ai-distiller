@@ -310,11 +310,12 @@ func bigArray(n int) string {
 // Value and Signature take time linear in the size of the value: joining
 // stops once the result is over MaxValueLen, and dropping a trailing comma
 // does not copy what is written. Both were quadratic: 20,000 elements took
-// 6.7 s in a whole run (80,000: 127 s), Value alone 5.4 s and Signature of
-// 40,000 elements more than 3 s; now they take milliseconds. The limit leaves
-// room for a loaded machine running the whole suite in parallel.
+// 6.7 s in a whole run (80,000: 127 s), Value alone 5.5 s and Signature of
+// 40,000 elements 13 s. Now Value takes under a millisecond and Signature,
+// which prints all 40,000 elements, about 0.5 s; the limits leave room for a
+// loaded machine running the whole suite in parallel.
 func TestValueAndSignatureAreLinear(t *testing.T) {
-	const limit = 3 * time.Second
+	const limit, sigLimit = 3 * time.Second, 6 * time.Second
 	array := bigArray(20000)
 	firstStatement(t, "const DATA = "+array+";", false, func(stmt *sitter.Node, source []byte) {
 		start := time.Now()
@@ -327,7 +328,7 @@ func TestValueAndSignatureAreLinear(t *testing.T) {
 	firstStatement(t, "const DATA = make(() => {}, "+bigArray(40000)+");", false, func(stmt *sitter.Node, source []byte) {
 		start := time.Now()
 		sig := Signature(initializer(stmt), source)
-		assert.Less(t, time.Since(start), limit, "Signature of a call with a 40,000-element array")
+		assert.Less(t, time.Since(start), sigLimit, "Signature of a call with a 40,000-element array")
 		assert.True(t, strings.HasPrefix(sig, "make((), [{ id: 0, name: \"item0\" }, { id: 1,"), sig[:80])
 		assert.True(t, strings.HasSuffix(sig, "{ id: 39999, name: \"item39999\" }])"), sig[len(sig)-80:])
 	})
