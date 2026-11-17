@@ -118,7 +118,7 @@ const Min, _ = 1, 9
 
 var Width int
 ```
-A hidden name of such a const or var (`lo`, `max` and `height` above, unexported) prints as `_`, as go doc prints it, so that each name left keeps its place among the values (`var _, Hi = bounds()`: Hi is the second result) and among those a const repeats in its block; the values stay. Only from a var with a type and no values is it left out (`var Width int`). The spec keeps its doc and its comments while any of its names is shown. The structured formats give each name the whole spec as `spec`: `names`, a hidden one as `_`, and `values` as written; xml writes them as the attributes `spec_names` and `spec_values`.
+A hidden name of such a const or var (`lo`, `max` and `height` above, unexported) prints as `_`, as go doc prints it, so that each name left keeps its place among the values (`var _, Hi = bounds()`: Hi is the second result) and among those a const repeats in its block; the values stay. Only from a var with a type and no values is it left out (`var Width int`). The spec keeps its doc and its comments while any of its names is shown. The structured formats give each name the whole spec as `spec`: `names`, a hidden one as `_`, and `values` as written; xml writes them as a `<spec>` child of the field, with a `<name>` and a `<value>` element each, so that a value holding a comma (`f(1, 2)`) stays one value.
 
 ### 2. Single Import Formatting
 **Status**: Always uses parentheses  

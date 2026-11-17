@@ -2,6 +2,7 @@ package conformance
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,10 +76,27 @@ func TestGoSpecInStructuredFormats(t *testing.T) {
 		return out
 	}
 	assert.Contains(t, run("jsonl"), `"name":"ConfHead","path":[],"spec":{"names":["ConfHead","_"],"values":["confSplit()"]}`)
-	assert.Contains(t, run("xml"),
-		`<field name="ConfHead" visibility="public" spec_names="ConfHead, _" spec_values="confSplit()"/>`)
-	assert.Contains(t, run("xml", "--internal=1"),
-		`<field name="ConfHead" visibility="public" spec_names="ConfHead, confTail" spec_values="confSplit()"/>`)
+	assert.Contains(t, run("xml"), "<field name=\"ConfHead\" visibility=\"public\">\n        <spec>\n"+
+		"          <name>ConfHead</name>\n          <name>_</name>\n          <value><![CDATA[confSplit()]]></value>\n")
+	assert.Contains(t, run("xml", "--internal=1"), "<field name=\"ConfHead\" visibility=\"public\">\n        <spec>\n"+
+		"          <name>ConfHead</name>\n          <name>confTail</name>\n")
+
+	// In xml a value that holds a comma reads back as one value
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "m4.go"), []byte("package m\n\nvar A, B = f(1, 2), g(3)\n"), 0o644))
+	out, stderr, code := aidRun(t, dir, nil, "m4.go", "--stdout", "--summary-type=off", "--format", "xml")
+	require.Equal(t, 0, code, stderr)
+	var fields struct {
+		Fields []struct {
+			Name   string   `xml:"name,attr"`
+			Values []string `xml:"spec>value"`
+		} `xml:"file>nodes>field"`
+	}
+	require.NoError(t, xml.Unmarshal([]byte(out), &fields))
+	require.Len(t, fields.Fields, 2)
+	for _, field := range fields.Fields {
+		assert.Equal(t, []string{"f(1, 2)", "g(3)"}, field.Values, field.Name)
+	}
 
 	specs := func(flags ...string) map[string]string {
 		var doc struct {

@@ -209,8 +209,11 @@ Shape:
   `<class name visibility modifiers>`, `<interface name visibility modifiers>`,
   `<struct>`, `<enum>`, `<function name visibility modifiers returns>` with
   `<parameters>` (`<parameter name type default optional variadic reference>`) and
-  `<implementation>`, `<field name visibility modifiers type default tag decl_group spec_names spec_values>` (the spec's names and values each as a list as written, `a, _` and `f()`) (with
-  an `<implementation>` child when the field has one),
+  `<implementation>`, `<field name visibility modifiers type default tag decl_group>`, with
+  a `<spec>` child for a Go const or var of a spec with several names (a
+  `<name>` per name and a `<value>` per value, in CDATA: one element each,
+  as a value may hold a comma) and an `<implementation>` child when the
+  field has one,
   `<type_alias name visibility modifiers type>`, `<comment format>`; any other kind is
   `<node kind="..."/>`. Modifiers are one space-separated attribute; an
   attribute with an empty value is left out.

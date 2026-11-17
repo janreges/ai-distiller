@@ -261,20 +261,29 @@ func (f *XMLFormatter) formatNode(w io.Writer, node ir.DistilledNode, depth int)
 		if n.DeclGroup != nil {
 			f.writeAttr(w, "decl_group", declGroupID(n.DeclGroup))
 		}
-		if n.Spec != nil {
-			// Each as a list as written: the names, then the values
-			f.writeAttr(w, "spec_names", strings.Join(n.Spec.Names, ", "))
-			f.writeAttr(w, "spec_values", strings.Join(n.Spec.Values, ", "))
-		}
 		f.writeNodeAttrs(w, n)
-		if n.Implementation != "" && !f.options.Compact {
-			fmt.Fprintln(w, ">")
+		body := n.Implementation != "" && !f.options.Compact
+		if !body && n.Spec == nil {
+			fmt.Fprintln(w, "/>")
+			break
+		}
+		fmt.Fprintln(w, ">")
+		if n.Spec != nil {
+			// One element per name and per value, as a value may hold a comma
+			fmt.Fprintf(w, "%s  <spec>\n", indent)
+			for _, name := range n.Spec.Names {
+				fmt.Fprintf(w, "%s    <name>%s</name>\n", indent, escapeXMLAttr(name))
+			}
+			for _, value := range n.Spec.Values {
+				fmt.Fprintf(w, "%s    <value>%s</value>\n", indent, cdata(value))
+			}
+			fmt.Fprintf(w, "%s  </spec>\n", indent)
+		}
+		if body {
 			fmt.Fprintf(w, "%s  <implementation>%s</implementation>\n",
 				indent, cdata("\n"+n.Implementation+"\n"+indent+"  "))
-			fmt.Fprintf(w, "%s</field>\n", indent)
-		} else {
-			fmt.Fprintln(w, "/>")
 		}
+		fmt.Fprintf(w, "%s</field>\n", indent)
 
 	case *ir.DistilledStruct:
 		fmt.Fprintf(w, "%s<struct", indent)

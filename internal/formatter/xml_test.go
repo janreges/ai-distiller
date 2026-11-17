@@ -549,10 +549,32 @@ func TestXMLFormatter_Spec(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, goSpecFile()))
 
+	// The spec is a child of each name's field, one element per name and
+	// per value
 	out := buf.String()
-	assert.Contains(t, out, `<field name="A" visibility="public" spec_names="A, _" spec_values="pair()"/>`)
-	assert.Contains(t, out, `<field name="Y" visibility="public" modifiers="final" default="2" spec_names="X, Y" spec_values="1, 2"/>`)
-	assert.Contains(t, out, `<field name="G" visibility="public" type="int" spec_names="F, G"/>`)
+	assert.Contains(t, out, "      <field name=\"A\" visibility=\"public\">\n        <spec>\n"+
+		"          <name>A</name>\n          <name>_</name>\n          <value><![CDATA[pair()]]></value>\n"+
+		"        </spec>\n      </field>\n")
+	assert.Contains(t, out, "      <field name=\"G\" visibility=\"public\" type=\"int\">\n        <spec>\n"+
+		"          <name>F</name>\n          <name>G</name>\n        </spec>\n      </field>\n")
+
+	// A value that holds a comma reads back as one value
+	calls := &ir.DeclSpec{Names: []string{"A", "B"}, Values: []string{"f(1, 2)", "g(3)"}}
+	buf.Reset()
+	require.NoError(t, NewXMLFormatter(Options{}).Format(&buf, &ir.DistilledFile{Path: "calls.go", Language: "go",
+		Children: []ir.DistilledNode{&ir.DistilledField{Name: "A", Visibility: ir.VisibilityPublic, DefaultValue: "f(1, 2)", Spec: calls}}}))
+	var doc struct {
+		Fields []struct {
+			Spec struct {
+				Names  []string `xml:"name"`
+				Values []string `xml:"value"`
+			} `xml:"spec"`
+		} `xml:"file>nodes>field"`
+	}
+	require.NoError(t, xml.Unmarshal(buf.Bytes(), &doc))
+	require.Len(t, doc.Fields, 1)
+	assert.Equal(t, []string{"A", "B"}, doc.Fields[0].Spec.Names)
+	assert.Equal(t, []string{"f(1, 2)", "g(3)"}, doc.Fields[0].Spec.Values)
 }
 
 func TestXMLFormatter_DeclGroup(t *testing.T) {
