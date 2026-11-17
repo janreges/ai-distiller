@@ -1,17 +1,42 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 const {
   extractSavedPath, savedPathLine, truncationNotice, spawnFailureMessage,
   aiActionText, withIncompleteNotice, aidOutputText, aidErrorText,
 } = require('../dist/tool-text.js');
 
-test("aidErrorText keeps aid's error and drops the CLI usage block after it", () => {
-  const usage = '\n\nUsage:\n  aid [path] [flags]\n\nExamples:\n  aid .                  # Process current directory\n';
-  assert.equal(aidErrorText(`Error: path does not exist: nope.go${usage}`), 'Error: path does not exist: nope.go');
+// The aid binary the server runs; see test/distill-output.test.js for when it is there.
+const binary = path.join(__dirname, '..', 'bin', process.platform === 'win32' ? 'aid.exe' : 'aid');
+const noBinary = fs.existsSync(binary) || process.env.AID_MCP_REQUIRE_BINARY === '1' ? false :
+  `no aid binary at ${binary}; build one with CGO_ENABLED=1 CGO_CFLAGS="-O2 -w" go build -o mcp-npm/bin/aid ./cmd/aid`;
+
+test("aidErrorText keeps aid's error and drops the CLI usage block after it, whatever the usage line's arguments", () => {
+  // Shortened from the block internal/cli/root.go#Execute prints, with its current usage line and the one before it.
+  const rest = '\n\nExamples:\n  aid .                  # Process current directory\n  aid main.py lib/       # Process several paths as one output\n' +
+    '\nCommon flags:\n  --stdout               # Print to stdout; no file is written unless -o is also given\n';
+  for (const usageLine of ['aid [path...] [flags]', 'aid [path] [flags]']) {
+    const stderr = `Error: path does not exist: nope.go\n\nUsage:\n  ${usageLine}${rest}`;
+    assert.equal(aidErrorText(stderr), 'Error: path does not exist: nope.go', usageLine);
+  }
   assert.equal(aidErrorText('Error: something else\n'), 'Error: something else');
   assert.equal(aidErrorText(''), '');
+});
+
+test('aidErrorText drops the usage block the real aid prints after an error', { skip: noBinary }, () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aid-error-'));
+  const run = spawnSync(binary, ['nope.go', '--stdout'], {
+    cwd, env: { ...process.env, NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8',
+  });
+  fs.rmSync(cwd, { recursive: true, force: true });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1, run.stderr);
+  // Without the block this test would check nothing.
+  assert.match(run.stderr, /\n\nUsage:\n {2}aid /, 'aid printed no usage block after its error');
+  assert.equal(aidErrorText(run.stderr), 'Error: path does not exist: nope.go');
 });
 
 test("aidOutputText puts aid's stderr first, trimmed, and nothing when stderr is empty", () => {

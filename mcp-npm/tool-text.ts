@@ -46,8 +46,13 @@ export function aidOutputText(stdout: string, stderr: string): string {
   return head ? `${head}\n\n${stdout}` : stdout;
 }
 
-/** The CLI usage block aid prints after every error (internal/cli/root.go#Execute). */
-const USAGE_BLOCK = "\n\nUsage:\n  aid [path] [flags]";
+/**
+ * The start of the CLI usage block aid prints after every error
+ * (internal/cli/root.go#Execute): a blank line, "Usage:" and a command line
+ * starting with "aid ". The command line's arguments are left out, so a change
+ * to them ("aid [path] [flags]" became "aid [path...] [flags]") still matches.
+ */
+const USAGE_BLOCK = "\n\nUsage:\n  aid ";
 
 /**
  * The tool error of a failed aid run: aid's stderr without the CLI usage block that

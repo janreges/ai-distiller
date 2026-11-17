@@ -114,8 +114,9 @@ jobs:
           cache: npm
           cache-dependency-path: mcp-npm/package-lock.json
       - run: npm ci
-      # The server runs the binary in the package's bin/; test/distill-output.test.js
-      # calls tools through it and skips those tests when it is missing.
+      # The server runs the binary in the package's bin/; tests in
+      # test/distill-output.test.js and test/tool-text.test.js run it and skip
+      # when it is missing.
       - name: Build aid into mcp-npm/bin
         working-directory: ${{ github.workspace }}
         run: CGO_ENABLED=1 CGO_CFLAGS="-O2 -w" go build -tags cgo -o mcp-npm/bin/aid ./cmd/aid

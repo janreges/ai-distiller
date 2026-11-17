@@ -110,9 +110,12 @@ test("aid's error reaches the agent as a tool error, without colour codes or the
   const root = project();
   const { client, close } = await connected(root);
   try {
-    const result = await client.callTool({ name: 'distill_file', arguments: { file_path: 'missing.go' } });
-    assert.equal(result.isError, true);
-    assert.equal(textOf(result), 'Error: path does not exist: missing.go');
+    // A distill tool and an AI-action tool: both go through the same error path.
+    for (const [name, args] of [['distill_file', { file_path: 'missing.go' }], ['aid_hunt_bugs', { target_path: 'missing.go' }]]) {
+      const result = await client.callTool({ name, arguments: args });
+      assert.equal(result.isError, true, name);
+      assert.equal(textOf(result), 'Error: path does not exist: missing.go', name);
+    }
   } finally {
     await close();
   }

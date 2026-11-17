@@ -44,8 +44,13 @@ Registered Tools", parameters per tool) and the root `README.md` (section
 - The run goes through the serial queue, the timeout and the output cap
   (SKILL.md section 5), with `NO_COLOR=1` in aid's environment. A non-zero
   exit of `aid` is a tool error with aid's stderr up to the CLI usage block
-  that aid prints after every error (`mcp-npm/tool-text.ts#aidErrorText`):
-  its example command lines and flags are nothing a tool call can pass.
+  that aid prints after every error (`internal/cli/root.go#Execute`;
+  `mcp-npm/tool-text.ts#aidErrorText`): its example command lines and flags
+  are nothing a tool call can pass. The cut is at a blank line, `Usage:` and a
+  line starting with `aid `, whatever the arguments after it, so a change to
+  the usage line does not bring the block back; the real-binary tests in
+  `mcp-npm/test/tool-text.test.js` and `mcp-npm/test/distill-output.test.js`
+  fail if it does.
 
 The common filter parameters, where a tool has them:
 
