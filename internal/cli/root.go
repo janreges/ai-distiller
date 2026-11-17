@@ -584,9 +584,11 @@ func runDistiller(cmd *cobra.Command, args []string) error {
 		}
 	}
 	printUnmatchedExpandNote(procOpts)
-	// A single file's output is the whole output; a run of several files
-	// (a directory, several paths, --dependency-aware) loses empty ones.
-	if _, several := result.(*ir.DistilledDirectory); several && emptyFiles > 0 {
+	// A single file's output is the whole output, also when a directory run,
+	// several paths naming one file, or --dependency-aware that followed
+	// nothing, distilled just that one; a run of several files loses the
+	// empty ones.
+	if fileCount > 1 && emptyFiles > 0 {
 		printEmptyFilesNote(emptyFiles, fileCount, *filterImports)
 	}
 

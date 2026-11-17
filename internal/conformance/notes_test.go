@@ -130,16 +130,26 @@ func TestEmptyFilesNoteCountsFilesLeftOut(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	assert.Equal(t, "Note: 2 of the 4 files produced no output and are left out: each held "+both, stderr)
 
-	// Nothing to say.
+	// Nothing to say: one file distilled, whatever the run, or no file left
+	// out.
 	for _, args := range [][]string{
-		{"one/only.py"},        // a single file: its empty output is the whole output
-		{"src", "--format=md"}, // an empty entry per file
+		{"one/only.py"},                // a single file: its empty output is the whole output
+		{"one/only.py", "one/only.py"}, // several paths naming one file
+		{"one/only.py", "one"},         // a file and the directory that holds only it
+		{"one"},                        // a directory of one file
+		{"src", "--format=md"},         // an empty entry per file
 		{"src/api.py", "src/api.py"},
 	} {
 		_, stderr, code := aidRun(t, dir, nil, append(args, "--stdout", "--summary-type=off")...)
 		require.Equal(t, 0, code, stderr)
 		assert.Empty(t, stderr, args)
 	}
+	// --dependency-aware that followed nothing distilled one file: only the
+	// note that nothing was followed.
+	_, stderr, code = aidRun(t, dir, nil, "one/only.py", "--dependency-aware", "--stdout", "--summary-type=off")
+	require.Equal(t, 0, code, stderr)
+	assert.True(t, strings.HasPrefix(stderr, "Note: --dependency-aware followed no imports of one/only.py"), stderr)
+	assert.Equal(t, 1, strings.Count(stderr, "\n"), "one note: %q", stderr)
 }
 
 // A pattern naming an interface, an enum or a type alias the output shows
