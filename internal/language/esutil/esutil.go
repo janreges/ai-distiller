@@ -6,6 +6,7 @@
 package esutil
 
 import (
+	"bytes"
 	"strings"
 
 	"github.com/janreges/ai-distiller/internal/ir"
@@ -47,19 +48,33 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //     too long, with them left out as in a Signature
 //     (`{ Articles, Auth, setToken: (_token) }`);
 //   - else its Placeholder.
+//
+// The work is linear in the size of the value: joining stops as soon as the
+// result is longer than MaxValueLen, and only a value whose joined form fits
+// is checked for comments and literals.
 func Value(node *sitter.Node, source []byte) (string, bool) {
-	v := text(node, source)
-	if !strings.Contains(v, "\n") && len(v) <= MaxValueLen {
-		return v, false
+	raw := source[node.StartByte():node.EndByte()]
+	if bytes.IndexByte(raw, '\n') < 0 && fitsCap(raw) {
+		return string(raw), false
 	}
-	if layoutOnly(node, source) {
-		for _, keepBodies := range []bool{true, false} {
-			if j := joined(node, source, keepBodies); len(j) <= MaxValueLen {
+	for _, keepBodies := range []bool{true, false} {
+		if j, ok := joined(node, source, keepBodies); ok {
+			if layoutOnly(node, source) {
 				return j, true
 			}
+			break // the same comment or literal is in the other form too
 		}
 	}
 	return Placeholder(node, source), true
+}
+
+// capBytes is the length in bytes past which a joined value is over the cap
+// for sure, so joining stops there.
+const capBytes = MaxValueLen + 1
+
+// fitsCap reports whether text is at most MaxValueLen long.
+func fitsCap(text []byte) bool {
+	return len(text) <= MaxValueLen
 }
 
 // layoutOnly reports whether every line break in node is layout: node holds
@@ -70,10 +85,10 @@ func layoutOnly(node *sitter.Node, source []byte) bool {
 	case "comment", "html_comment":
 		return false
 	case "string", "template_string", "regex":
-		return !strings.Contains(text(node, source), "\n")
+		return bytes.IndexByte(source[node.StartByte():node.EndByte()], '\n') < 0
 	}
 	if node.ChildCount() == 0 {
-		return !strings.Contains(text(node, source), "\n")
+		return bytes.IndexByte(source[node.StartByte():node.EndByte()], '\n') < 0
 	}
 	for i := uint(0); i < node.ChildCount(); i++ {
 		if child := node.Child(i); child != nil && !layoutOnly(child, source) {
@@ -84,11 +99,23 @@ func layoutOnly(node *sitter.Node, source []byte) bool {
 }
 
 // joined returns node on one line, as Signature writes it, with the bodies
-// of the functions in it kept as written when keepBodies is set.
-func joined(node *sitter.Node, source []byte, keepBodies bool) string {
-	s := &signer{source: source, prevEnd: node.StartByte(), keepBodies: keepBodies}
+// of the functions in it kept as written when keepBodies is set, and false
+// when that is longer than MaxValueLen: writing stops there.
+func joined(node *sitter.Node, source []byte, keepBodies bool) (string, bool) {
+	s := &signer{source: source, prevEnd: node.StartByte(), keepBodies: keepBodies, limit: capBytes}
 	s.walk(node)
-	return s.b.String()
+	if s.over || !fitsCap(s.b.Bytes()) {
+		return "", false
+	}
+	return s.b.String(), true
+}
+
+// overCap reports whether the Signature of node is longer than MaxValueLen;
+// writing it stops as soon as it is.
+func overCap(node *sitter.Node, source []byte) bool {
+	s := &signer{source: source, prevEnd: node.StartByte(), elideObjects: TakesFunction(node), limit: capBytes}
+	s.walk(node)
+	return s.over || !fitsCap(s.b.Bytes())
 }
 
 // Placeholder returns what a value that Value cannot print on one line within
@@ -335,7 +362,7 @@ func Signature(node *sitter.Node, source []byte) string {
 
 type signer struct {
 	source  []byte
-	b       strings.Builder
+	b       bytes.Buffer
 	prevEnd uint // end of the last byte consumed
 	broken  bool // a line break, comment or left-out body since the last token
 	// elideObjects: an object literal argument longer than MaxValueLen
@@ -346,9 +373,16 @@ type signer struct {
 	// tight: a line break before the next token is no whitespace at all,
 	// as between the children of a JSX element.
 	tight bool
+	// limit, when not 0, is the length past which writing stops and over
+	// is set: the caller only wants to know that the result is too long.
+	limit int
+	over  bool
 }
 
 func (s *signer) walk(node *sitter.Node) {
+	if s.over {
+		return
+	}
 	switch node.Kind() {
 	case "comment":
 		s.skip(node.StartByte(), node.EndByte())
@@ -378,7 +412,7 @@ func (s *signer) walk(node *sitter.Node) {
 	if isFn && node.Kind() == "arrow_function" {
 		bare = node.ChildByFieldName("parameter")
 	}
-	for i := uint(0); i < node.ChildCount(); i++ {
+	for i := uint(0); i < node.ChildCount() && !s.over; i++ {
 		child := node.Child(i)
 		if child == nil {
 			continue
@@ -396,7 +430,7 @@ func (s *signer) walk(node *sitter.Node) {
 		// signature is longer than MaxValueLen: a long options object or
 		// the method table of a constructor call. The other arguments, the
 		// functions too, stay.
-		if s.elideObjects && node.Kind() == "arguments" && child.Kind() == "object" && len(Signature(child, s.source)) > MaxValueLen {
+		if s.elideObjects && node.Kind() == "arguments" && child.Kind() == "object" && overCap(child, s.source) {
 			s.emit("{...}", child.StartByte(), child.EndByte())
 			continue
 		}
@@ -439,7 +473,7 @@ func (s *signer) token(start, end uint) {
 // emit writes text, which stands for source[start:end], after the separator
 // it needs.
 func (s *signer) emit(text string, start, end uint) {
-	if start < s.prevEnd {
+	if s.over || start < s.prevEnd {
 		return
 	}
 	s.gap(start)
@@ -454,21 +488,22 @@ func (s *signer) emit(text string, start, end uint) {
 	s.prevEnd = end
 	s.broken = false
 	s.tight = false
+	if s.limit > 0 && s.b.Len() > s.limit {
+		s.over = true
+	}
 }
 
 // writeBreak writes the separator for a line break or a left-out part
 // before the token next.
 func (s *signer) writeBreak(next string) {
-	out := s.b.String()
 	closing := strings.HasPrefix(next, ")") || strings.HasPrefix(next, "]") || strings.HasPrefix(next, "}") || next == ">"
-	if closing && strings.HasSuffix(out, ",") {
-		out = strings.TrimSuffix(out, ",")
-		s.b.Reset()
-		s.b.WriteString(out)
+	if closing && bytes.HasSuffix(s.b.Bytes(), []byte(",")) {
+		s.b.Truncate(s.b.Len() - 1) // in place: no copy of what is written
 	}
+	out := s.b.Bytes()
 	switch {
 	case s.tight:
-	case strings.HasSuffix(out, "(") || strings.HasSuffix(out, "[") || strings.HasSuffix(out, "<"):
+	case bytes.HasSuffix(out, []byte("(")) || bytes.HasSuffix(out, []byte("[")) || bytes.HasSuffix(out, []byte("<")):
 	case strings.HasPrefix(next, ")") || strings.HasPrefix(next, "]") || next == ">":
 	case strings.HasPrefix(next, ",") || strings.HasPrefix(next, ";"):
 	case next == "." || next == "?.": // a chain broken before its member access

@@ -2,8 +2,10 @@ package esutil
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/janreges/ai-distiller/internal/ir"
 	"github.com/janreges/ai-distiller/internal/language/tsparse"
@@ -271,4 +273,42 @@ func TestLocalNames(t *testing.T) {
 	assert.Empty(t, LocalNames(&ir.DistilledExport{Module: "./m", Symbols: []ir.ImportedSymbol{{Name: "q"}}}))
 	assert.Equal(t, []string{"Inner"}, LocalNames(&ir.DistilledExport{IsDefault: true, Value: "Inner"}))
 	assert.Empty(t, LocalNames(&ir.DistilledExport{IsDefault: true, Value: "connect(a)(B)"}))
+}
+
+// bigArray returns an array literal of n objects written as Prettier writes
+// them, one property per line and a trailing comma after each element.
+func bigArray(n int) string {
+	var b strings.Builder
+	b.WriteString("[\n")
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "  {\n    id: %d,\n    name: \"item%d\",\n  },\n", i, i)
+	}
+	b.WriteString("]")
+	return b.String()
+}
+
+// Value and Signature take time linear in the size of the value: joining
+// stops once the result is over MaxValueLen, and dropping a trailing comma
+// does not copy what is written. Both were quadratic: 20,000 elements took
+// 6.7 s in a whole run (80,000: 127 s), Value alone 5.4 s and Signature of
+// 40,000 elements more than 3 s; now they take milliseconds. The limit leaves
+// room for a loaded machine running the whole suite in parallel.
+func TestValueAndSignatureAreLinear(t *testing.T) {
+	const limit = 3 * time.Second
+	array := bigArray(20000)
+	firstStatement(t, "const DATA = "+array+";", false, func(stmt *sitter.Node, source []byte) {
+		start := time.Now()
+		got, _ := Value(initializer(stmt), source)
+		assert.Equal(t, "[...]", got)
+		assert.Less(t, time.Since(start), limit, "Value of a 20,000-element array")
+	})
+	// A call that takes a function prints its whole signature; the array
+	// argument stays, its trailing commas gone.
+	firstStatement(t, "const DATA = make(() => {}, "+bigArray(40000)+");", false, func(stmt *sitter.Node, source []byte) {
+		start := time.Now()
+		sig := Signature(initializer(stmt), source)
+		assert.Less(t, time.Since(start), limit, "Signature of a call with a 40,000-element array")
+		assert.True(t, strings.HasPrefix(sig, "make((), [{ id: 0, name: \"item0\" }, { id: 1,"), sig[:80])
+		assert.True(t, strings.HasSuffix(sig, "{ id: 39999, name: \"item39999\" }])"), sig[len(sig)-80:])
+	})
 }
