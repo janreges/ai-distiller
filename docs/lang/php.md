@@ -49,6 +49,7 @@ PHP support in AI Distiller is designed to extract the essential structure of PH
 | **@api** / **@internal** | ✅ Full | On a class: sets public or internal visibility |
 | **@param** | ✅ Full | Enhanced parameter types; only the type goes to the signature, the description stays in the docblock |
 | **@return** | ✅ Full | Enhanced return types (`@return mixed Property value` prints `: mixed`) |
+| **@var** | ✅ Full | Property types, also from the name-first form (`@var $legacy Foo` prints `public Foo $legacy;`) |
 | **@throws** | ✅ Full | Kept in the docblock |
 | **@template** | ⚠️ Partial | Kept in the docblock only |
 | **@psalm-type** / **@phpstan-type** | ⚠️ Partial | Kept in the docblock only |

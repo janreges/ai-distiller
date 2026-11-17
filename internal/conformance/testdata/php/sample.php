@@ -54,6 +54,9 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
     /** @var array<int, string> Conf names in order */
     public $confNames = [];
 
+    /** @var $confLegacy ConfLegacy The legacy conf */
+    public $confLegacy;
+
     /**
      * @param array<string, int> $confMap The conf map
      * @return string The conf description

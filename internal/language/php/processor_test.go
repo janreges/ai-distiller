@@ -860,6 +860,36 @@ class C {
 	}
 }
 
+// The name-first form of @var (`@var $legacy Foo`) gives the property the
+// type after the name, never the name as its type. A @var with only a name
+// gives no type; `@var $this` is the type `$this`.
+func TestPHP_DocblockVarNameFirst(t *testing.T) {
+	src := `<?php
+class Docs {
+    /** @var $legacy Foo */
+    public $legacy;
+
+    /** @var $other Foo|null The other one */
+    public $other;
+
+    /** @var $bare */
+    public $bare;
+
+    /** @var $this */
+    public $self;
+}
+`
+	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
+	for _, want := range []string{
+		"    public Foo $legacy;\n",
+		"    public Foo|null $other;\n",
+		"    public $bare;\n",
+		"    public $this $self;\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+}
+
 // A docblock type joined with spaces stays whole: `static | $this`, and a
 // callable whose return type follows ` : `. A colon that does not give a
 // callable its return type starts the description.

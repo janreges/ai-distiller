@@ -187,7 +187,17 @@ func (p *TreeSitterProcessor) parsePHPDoc(text string) *PHPDocInfo {
 
 		// Extract @var type for properties
 		if strings.HasPrefix(line, "@var ") {
-			if typ, _, ok := phpDocType(strings.TrimPrefix(line, "@var")); ok && typ != "" {
+			varText := strings.TrimSpace(strings.TrimPrefix(line, "@var"))
+			if strings.HasPrefix(varText, "$") && !isThisType(varText) {
+				// The name-first form `@var $legacy Foo`: the type follows
+				// the name.
+				if sp := strings.IndexFunc(varText, unicode.IsSpace); sp >= 0 {
+					varText = varText[sp:]
+				} else {
+					varText = ""
+				}
+			}
+			if typ, _, ok := phpDocType(varText); ok && typ != "" && (!strings.HasPrefix(typ, "$") || isThisType(typ)) {
 				info.propertyType = p.normalizeArrayType(typ)
 				hasTypeInfo = true
 			}
