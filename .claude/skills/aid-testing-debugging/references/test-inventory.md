@@ -46,7 +46,7 @@ they read `testdata/`, the conformance fixtures or a built binary.
 
 | Package | Files | What it asserts |
 |---|---|---|
-| `internal/stripper` | `stripper_test.go` | removal by visibility and of bodies; `--expand` on functions, classes, structs and qualified names; `--public=0`; a doc comment leaves with the declaration it documents and other comments stay; no node field is lost |
+| `internal/stripper` | `stripper_test.go` | removal by visibility and of bodies; `--expand` on functions, classes, structs, interfaces, enums and qualified names; `--public=0`; a doc comment leaves with the declaration it documents and other comments stay; no node field is lost |
 | `internal/formatter` | `<lang>_formatter_test.go` (all twelve languages) | the text rendering of bodies, comments, shebangs, enums, namespaces, visibility markers and type headers (Swift `struct` and `extension`; Rust modules, tuple structs, unions, `extern` blocks, `macro_rules!`, `where` and supertraits, partly through the real Rust processor and stripper) |
 | | `body_test.go`, `comment_test.go`, `visibility_test.go` | shared body dedent and rendering, C-style comment writing, visibility prefixes |
 | | `markdown_test.go`, `jsonl_test.go`, `json_structured_test.go`, `xml_test.go`, `registry_test.go` | each non-text format on hand-built IR; the format registry |

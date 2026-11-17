@@ -22,10 +22,12 @@ type Options struct {
 	RemoveFields          bool // Remove class fields/properties
 	RemoveMethods         bool // Remove methods/functions
 
-	// ExpandSymbols holds glob patterns; functions/methods whose name matches
-	// keep their implementation even when RemoveImplementations is set.
+	// ExpandSymbols holds glob patterns; functions/methods whose name matches,
+	// and every member of a type (class, struct, interface, enum) whose name
+	// matches, keep their implementation even when RemoveImplementations is set.
 	ExpandSymbols []string
-	// ExpandTracker, when set, records which ExpandSymbols patterns matched.
+	// ExpandTracker, when set, records which ExpandSymbols patterns matched a
+	// symbol the stripper keeps (type aliases included).
 	ExpandTracker *ExpandTracker
 }
 
@@ -75,6 +77,21 @@ func (o Options) shouldExpand(name string) bool {
 	return expand
 }
 
+// matchesExpand is shouldExpand without recording: a type is recorded by
+// recordExpanded only once it is known to stay in the output.
+func (o Options) matchesExpand(name string) bool {
+	o.ExpandTracker = nil
+	return o.shouldExpand(name)
+}
+
+// recordExpanded records the --expand patterns that name matches, for a
+// symbol the output keeps.
+func (o Options) recordExpanded(name string) {
+	if o.ExpandTracker != nil {
+		o.shouldExpand(name)
+	}
+}
+
 // bareMemberName returns name without the leading "get " or "set " of an
 // accessor and the "*" of a generator, or name itself.
 func bareMemberName(name string) string {
@@ -119,8 +136,8 @@ type Stripper struct {
 	options Options
 
 	// inExpandedScope is true while traversing the children of a type
-	// (class/struct) whose name matched an --expand pattern, so all of its
-	// methods keep their implementation. Saved/restored around each scope to
+	// (class, struct, interface, enum) whose name matched an --expand
+	// pattern, so all of its members keep their implementation. Saved/restored around each scope to
 	// support nesting. Safe as instance state: a Stripper is created per file
 	// and the traversal is synchronous.
 	inExpandedScope bool
@@ -304,18 +321,14 @@ func (s *Stripper) visitClass(n *ir.DistilledClass) ir.DistilledNode {
 	// Copy every field, then change only what the options require
 	result := *n
 	defer s.enterContainer(n.Visibility)()
-
-	// Visit children. If this class name matched --expand, keep all of its
-	// methods' implementations.
-	prevExpandedScope := s.inExpandedScope
-	if s.options.shouldExpand(n.Name) {
-		s.inExpandedScope = true
-	}
-	result.Children = s.visitChildList(n.Children)
-	s.inExpandedScope = prevExpandedScope
+	var expanded bool
+	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
+	}
+	if expanded {
+		s.options.recordExpanded(n.Name)
 	}
 
 	// Strip decorators/annotations if requested
@@ -335,10 +348,14 @@ func (s *Stripper) visitInterface(n *ir.DistilledInterface) ir.DistilledNode {
 	// Copy every field, then change only what the options require
 	result := *n
 	defer s.enterContainer(n.Visibility)()
-	result.Children = s.visitChildList(n.Children)
+	var expanded bool
+	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
+	}
+	if expanded {
+		s.options.recordExpanded(n.Name)
 	}
 
 	return &result
@@ -353,18 +370,14 @@ func (s *Stripper) visitStruct(n *ir.DistilledStruct) ir.DistilledNode {
 	// Copy every field, then change only what the options require
 	result := *n
 	defer s.enterContainer(n.Visibility)()
-
-	// Visit children. If this struct name matched --expand, keep all of its
-	// methods' implementations.
-	prevExpandedScope := s.inExpandedScope
-	if s.options.shouldExpand(n.Name) {
-		s.inExpandedScope = true
-	}
-	result.Children = s.visitChildList(n.Children)
-	s.inExpandedScope = prevExpandedScope
+	var expanded bool
+	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
+	}
+	if expanded {
+		s.options.recordExpanded(n.Name)
 	}
 
 	return &result
@@ -379,13 +392,33 @@ func (s *Stripper) visitEnum(n *ir.DistilledEnum) ir.DistilledNode {
 	// Copy every field, then change only what the options require
 	result := *n
 	defer s.enterContainer(n.Visibility)()
-	result.Children = s.visitChildList(n.Children)
+	var expanded bool
+	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
 	}
+	if expanded {
+		s.options.recordExpanded(n.Name)
+	}
 
 	return &result
+}
+
+// visitTypeMembers visits the members of a class, struct, interface or enum.
+// When the type's name matches an --expand pattern, every member keeps its
+// implementation (a method's body, an interface's default method, an enum
+// constant's body), as if each were named. It reports whether the name
+// matched; the caller records the pattern once the type is known to stay.
+func (s *Stripper) visitTypeMembers(name string, children []ir.DistilledNode) ([]ir.DistilledNode, bool) {
+	expanded := s.options.matchesExpand(name)
+	prevExpandedScope := s.inExpandedScope
+	if expanded {
+		s.inExpandedScope = true
+	}
+	visited := s.visitChildList(children)
+	s.inExpandedScope = prevExpandedScope
+	return visited, expanded
 }
 
 func (s *Stripper) visitField(n *ir.DistilledField) ir.DistilledNode {
@@ -420,6 +453,10 @@ func (s *Stripper) visitTypeAlias(n *ir.DistilledTypeAlias) ir.DistilledNode {
 	if s.shouldRemoveByVisibility(n.Name, n.Visibility) {
 		return nil
 	}
+
+	// A type alias has no body to keep, but the output shows it: a pattern
+	// naming it matched.
+	s.options.recordExpanded(n.Name)
 
 	// Copy every field
 	result := *n

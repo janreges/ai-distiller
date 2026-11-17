@@ -142,6 +142,50 @@ func TestEmptyFilesNoteCountsFilesLeftOut(t *testing.T) {
 	}
 }
 
+// A pattern naming an interface, an enum or a type alias the output shows
+// matched, as one naming a class does, and expanding the type keeps the
+// bodies its members have (a Java default method, a Java enum's method). A
+// type the output leaves out, hidden by visibility or emptied of every
+// member by --public=0, matched nothing.
+func TestExpandNoteCountsTypesTheOutputShows(t *testing.T) {
+	dir := t.TempDir()
+	writeProject(t, dir, map[string]string{
+		"t.ts":       "export enum Status { A, B }\nexport type Id = string;\nexport interface Repo { find(): void }\n",
+		"t.go":       "package t\n\ntype ID = string\n\ntype Kind int\n\ntype Writer interface {\n\tWrite(p []byte) (int, error)\n}\n\ntype writer interface {\n\twrite()\n}\n",
+		"I.java":     "public interface I {\n    default int m() { return 1; }\n    int n();\n}\n",
+		"Color.java": "public enum Color {\n    RED, GREEN;\n\n    public int code() {\n        return 7;\n    }\n}\n",
+		"api.py":     "class Api:\n    def run(self):\n        return 1\n\n\ndef _helper():\n    return 2\n",
+	})
+	for _, tc := range []struct {
+		args       []string
+		shows      string // a line the expanded output has
+		body       string // a body only the expansion prints, or ""
+		unmatchedQ string // the quoted patterns of the note, or "" for none
+	}{
+		{[]string{"t.ts", "--expand=Status,Id,Repo"}, "export interface Repo", "", ""},
+		{[]string{"t.go", "--expand=ID,Kind,Writer,writer"}, "type Writer interface", "", `pattern "writer"`},
+		{[]string{"I.java", "--expand=I"}, "public interface I", "return 1;", ""},
+		{[]string{"Color.java", "--expand=Color"}, "public enum Color", "return 7;", ""},
+		{[]string{"api.py", "--public=0", "--private=1", "--expand=Api,_helper"}, "def _helper", "", `pattern "Api"`},
+	} {
+		what := strings.Join(tc.args, " ")
+		out, stderr, code := aidRun(t, dir, nil, append(tc.args, "--stdout", "--summary-type=off")...)
+		require.Equal(t, 0, code, "%s: %s", what, stderr)
+		assert.Contains(t, out, tc.shows, what)
+		if tc.unmatchedQ == "" {
+			assert.Empty(t, stderr, what)
+		} else {
+			assert.Equal(t, "Note: --expand "+tc.unmatchedQ+" matched no symbol the output shows\n", stderr, what)
+		}
+		if tc.body != "" {
+			assert.Contains(t, out, tc.body, what)
+			plain, _, code := aidRun(t, dir, nil, tc.args[0], "--stdout", "--summary-type=off")
+			require.Equal(t, 0, code, what)
+			assert.NotContains(t, plain, tc.body, "%s: the body prints only when the type is expanded", what)
+		}
+	}
+}
+
 // A pattern that names a member hidden at the chosen visibility matched
 // nothing the output shows; with that visibility on, it matches.
 func TestExpandNoteCountsOnlyShownSymbols(t *testing.T) {

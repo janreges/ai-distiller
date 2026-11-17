@@ -81,8 +81,10 @@ name; a name containing `::` (a C++ out-of-class definition) is also matched by
 the part after the last `::`, and a JavaScript or TypeScript accessor or
 generator, whose IR name is `get size`, `set size` or `*items`, also by its
 bare name (`size`, `items`; `internal/stripper/stripper.go#bareMemberName`). A function keeps its `Implementation` when its
-name matches or when it lies inside a class or struct whose name matches,
-nested types included; interfaces and enums do not open such a scope.
+name matches or when it lies inside a class, struct, interface or enum whose
+name matches, nested types included
+(`internal/stripper/stripper.go#Stripper.visitTypeMembers`): a Java default
+method or an enum's method keeps its body when the type is named.
 
 `--expand` acts only on `RemoveImplementations`: a matching function that
 visibility or `--methods=0` removes stays removed (`--expand _priv` without
@@ -92,8 +94,10 @@ in `ir-conventions.md`), match the method's name.
 
 `Options.ExpandTracker` (`internal/stripper/expand_tracker.go#ExpandTracker`,
 one per run, shared by every file's stripper and safe across workers)
-records each pattern that matched the name of a function, field, class or
-struct the stripper kept. With `--implementation=0` and without `--raw`,
+records each pattern that matched the name of a function, field, class,
+struct, interface, enum or type alias the stripper kept; a type is recorded
+after its members, so one that `--public=0` empties and removes is not
+(`internal/stripper/stripper.go#Options.recordExpanded`). With `--implementation=0` and without `--raw`,
 `internal/cli/root.go#printUnmatchedExpandNote` names the patterns that
 matched nothing in one stderr line (`Note: --expand pattern "X" matched no
 symbol the output shows`), for a path run and for stdin; a pattern that

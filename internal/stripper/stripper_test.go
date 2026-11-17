@@ -459,6 +459,30 @@ func TestExpandSymbols_StructLevel(t *testing.T) {
 	}
 }
 
+// TestExpandSymbols_InterfaceAndEnumLevel verifies that type-level expansion
+// works for interfaces and enums as for classes: a Java default method or an
+// enum's method keeps its body when the type is named.
+func TestExpandSymbols_InterfaceAndEnumLevel(t *testing.T) {
+	member := func(name string) *ir.DistilledFunction {
+		return &ir.DistilledFunction{Name: name, Visibility: ir.VisibilityPublic, Implementation: "{ return 1; }"}
+	}
+	file := &ir.DistilledFile{
+		Path: "Demo.java",
+		Children: []ir.DistilledNode{
+			&ir.DistilledInterface{Name: "Repo", Visibility: ir.VisibilityPublic, Children: []ir.DistilledNode{member("find")}},
+			&ir.DistilledEnum{Name: "Color", Visibility: ir.VisibilityPublic, Children: []ir.DistilledNode{member("code")}},
+			&ir.DistilledInterface{Name: "Other", Visibility: ir.VisibilityPublic, Children: []ir.DistilledNode{member("get")}},
+		},
+	}
+
+	s := New(Options{RemoveImplementations: true, ExpandSymbols: []string{"Repo", "Color"}})
+	result := file.Accept(s).(*ir.DistilledFile)
+
+	assert.NotEmpty(t, result.Children[0].(*ir.DistilledInterface).Children[0].(*ir.DistilledFunction).Implementation, "Repo.find")
+	assert.NotEmpty(t, result.Children[1].(*ir.DistilledEnum).Children[0].(*ir.DistilledFunction).Implementation, "Color.code")
+	assert.Empty(t, result.Children[2].(*ir.DistilledInterface).Children[0].(*ir.DistilledFunction).Implementation, "Other.get")
+}
+
 // fillNonZero sets every settable exported field it understands to a non-zero value.
 // depth stops the recursion for self-referential types such as TypeRef.TypeArgs.
 func fillNonZero(v reflect.Value, depth int) {
