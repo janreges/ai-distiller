@@ -12,6 +12,7 @@ type Role int
 
 // The roles; the zero value is no role.
 const (
+	// in order of rights
 	// RoleReader can read.
 	RoleReader Role
 	RoleWriter // can write

@@ -11,7 +11,7 @@ import (
 type Role int
 
 // The roles; the zero value is no role.
-const (
+const ( // in order of rights
 	_ Role = iota
 	// RoleReader can read.
 	RoleReader

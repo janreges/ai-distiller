@@ -258,10 +258,11 @@ func keepConstTypes(original, stripped *ir.DistilledFile) {
 }
 
 // keepGroupDocs puts back the doc of a const or var group whose first spec
-// the stripper removed while a later one is left: the stripper drops a doc
-// with the declaration after it (Stripper.visitChildList), but a group's doc
-// is above "const (" and documents the whole group. It goes before the
-// group's first node that is left, when s keeps it (--docstrings).
+// the stripper removed while a later one is left, and the comment after
+// "const (" on its line: the stripper drops the comments right above a
+// declaration with it (Stripper.visitChildList), but these belong to the
+// whole group. They go before the group's first node that is left, when s
+// keeps them (--docstrings, --comments).
 func keepGroupDocs(original, stripped *ir.DistilledFile, s ir.Visitor) {
 	present := make(map[ir.Location]bool)
 	for _, node := range stripped.Children {
@@ -277,20 +278,24 @@ func keepGroupDocs(original, stripped *ir.DistilledFile, s ir.Visitor) {
 		}
 		group := *field.DeclGroup
 		seen[group] = true
-		// The group's doc, among the comments right before its first field
-		// (the parser puts it there, before those of the first spec): the
-		// doc comments above the keyword
+		// The group's own comments the stripper dropped, among those right
+		// before its first field (the parser puts them there, before those
+		// of the first spec): the doc comments above the keyword and the
+		// comment after it on its line
 		start := i
 		for start > 0 && original.Children[start-1].GetNodeKind() == ir.KindComment {
 			start--
 		}
 		var docs []ir.DistilledNode
 		for _, n := range original.Children[start:i] {
-			if c := n.(*ir.DistilledComment); c.IsDoc() && c.Location.StartLine > 0 && c.Location.EndLine < group.StartLine {
+			c := n.(*ir.DistilledComment)
+			doc := c.IsDoc() && c.Location.StartLine > 0 && c.Location.EndLine < group.StartLine
+			opening := c.Location.StartLine == group.StartLine && withinGroup(c.Location, group)
+			if (doc || opening) && !present[c.Location] {
 				docs = append(docs, c)
 			}
 		}
-		if len(docs) == 0 || present[docs[0].GetLocation()] {
+		if len(docs) == 0 {
 			continue
 		}
 		inGroup := func(n ir.DistilledNode) bool {
@@ -301,10 +306,9 @@ func keepGroupDocs(original, stripped *ir.DistilledFile, s ir.Visitor) {
 			continue // no spec of the group is left
 		}
 		// Before the group's first node left: a const or var of it, or a
-		// comment inside it
+		// comment inside it, the one after the keyword on its line included
 		at := slices.IndexFunc(stripped.Children, func(n ir.DistilledNode) bool {
-			loc := n.GetLocation()
-			return inGroup(n) || n.GetNodeKind() == ir.KindComment && loc.StartLine > group.StartLine && loc.StartLine <= group.EndLine
+			return inGroup(n) || n.GetNodeKind() == ir.KindComment && withinGroup(n.GetLocation(), group)
 		})
 		var kept []ir.DistilledNode
 		for _, doc := range docs {
@@ -314,6 +318,18 @@ func keepGroupDocs(original, stripped *ir.DistilledFile, s ir.Visitor) {
 		}
 		stripped.Children = slices.Insert(stripped.Children, at, kept...)
 	}
+}
+
+// withinGroup reports whether at starts inside group, after its keyword
+// and before its ")", as the text prints it in the group
+// (internal/formatter/go_formatter.go#withinGroup).
+func withinGroup(at ir.Location, group ir.Location) bool {
+	if at.StartLine <= 0 {
+		return false
+	}
+	afterStart := at.StartLine > group.StartLine || at.StartLine == group.StartLine && at.StartColumn > group.StartColumn
+	beforeEnd := at.StartLine < group.EndLine || at.StartLine == group.EndLine && at.StartColumn < group.EndColumn
+	return afterStart && beforeEnd
 }
 
 // stripperOptions returns the stripper options of opts for Go. Go has no

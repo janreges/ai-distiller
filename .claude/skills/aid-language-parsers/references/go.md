@@ -85,10 +85,10 @@
   a hidden spec of a group: a const that repeats a removed spec's expression
   (no type, no value) takes that spec's type, as go doc does
   (`internal/language/golang/processor.go#keepConstTypes`: `_ Kind = iota`
-  hidden, `KindA` gets `Kind`), and the group's doc, which the stripper drops
-  with a removed first spec, goes back before the first node of the group
-  left, unless `--docstrings=0`
-  (`internal/language/golang/processor.go#keepGroupDocs`).
+  hidden, `KindA` gets `Kind`), and the group's doc and the comment after
+  `const (` on its line, which the stripper drops with a removed first spec,
+  go back before the first node of the group left, unless `--docstrings=0`
+  or `--comments=0` (`internal/language/golang/processor.go#keepGroupDocs`).
 - `Implementation` is the function body copied verbatim from the source,
   braces included (`{ ... }`), comments inside it included.
 - Comments: the doc comments of functions and types are `doc`. The package doc

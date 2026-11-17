@@ -111,7 +111,7 @@ const (
 type ConfLevel int
 
 // CONF_GROUP_DOC
-const (
+const ( // CONF_GROUP_OPEN_NOTE
 	_ ConfLevel = iota
 	// CONF_SPEC_DOC
 	ConfLow

@@ -120,6 +120,38 @@ func TestProcessWithOptions_ConstGroupWithHiddenSpecs(t *testing.T) {
 	assert.Equal(t, []string{"Kinds of things.", "a note"}, docs)
 }
 
+func TestProcessWithOptions_GroupOpeningComment(t *testing.T) {
+	// The comment after "const (" on its line belongs to the group, as its
+	// doc does: both stay, in this order, when the first spec is hidden,
+	// whether the comment is right above that spec or set off from it
+	for name, src := range map[string]string{
+		"above the first spec": "package o\n\n// Group doc.\nconst ( // open note\n\ta = 1\n\tB = 2\n\tC = 3\n)\n",
+		"set off by a blank":   "package o\n\n// Group doc.\nconst ( // open note\n\n\ta = 1\n\tB = 2\n\tC = 3\n)\n",
+	} {
+		nodes := func(opts processor.ProcessOptions) []string {
+			file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "o.go", opts)
+			require.NoError(t, err)
+			var got []string
+			for _, node := range file.Children {
+				switch n := node.(type) {
+				case *ir.DistilledField:
+					got = append(got, n.Name)
+				case *ir.DistilledComment:
+					got = append(got, "// "+n.Text)
+				}
+			}
+			return got
+		}
+		opts := processor.ProcessOptions{IncludeDocstrings: true, IncludeComments: true, IncludeFields: true, IncludeMethods: true}
+		assert.Equal(t, []string{"// Group doc.", "// open note", "B", "C"}, nodes(opts), name)
+		// It follows --comments, the doc --docstrings
+		opts.IncludeComments = false
+		assert.Equal(t, []string{"// Group doc.", "B", "C"}, nodes(opts), name)
+		opts.IncludeComments, opts.IncludeDocstrings = true, false
+		assert.Equal(t, []string{"// open note", "B", "C"}, nodes(opts), name)
+	}
+}
+
 func TestProcessWithOptions_SpecHidesRemovedNames(t *testing.T) {
 	src := "package p\n\n" +
 		"func pair() (int, int) { return 1, 2 }\n\n" +

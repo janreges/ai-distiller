@@ -292,10 +292,15 @@ var fixtures = []fixture{
 			NotContains: []string{"const ConfSecond", "const ConfFirst"}},
 		check{Cap: "const-group-comments-in-place", Flags: []string{"--comments=1", "--internal=1"}, Contains: []string{
 			"\nconst (\n\tConfFirst = iota // CONF_IOTA_NOTE\n\tConfSecond\n)\n",
-			"\n// CONF_GROUP_DOC\nconst (\n\t_ ConfLevel = iota\n\t// CONF_SPEC_DOC\n\tConfLow\n\tConfHigh\n\t// CONF_GROUP_END\n)\n"}},
+			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t_ ConfLevel = iota\n\t// CONF_SPEC_DOC\n\tConfLow\n\tConfHigh\n\t// CONF_GROUP_END\n)\n"}},
 		// A const that repeats a hidden spec takes its type, as in go doc.
 		check{Cap: "const-group-hidden-spec-type", Contains: []string{"const (\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel\n\tConfHigh\n)\n"}},
-		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"}},
+		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"},
+			NotContains: []string{"CONF_GROUP_OPEN_NOTE"}},
+		// The comment after "const (" on its line stays in the group with
+		// its doc when the first spec, right below it, is hidden.
+		check{Cap: "const-group-open-note-with-hidden-first-spec", Flags: []string{"--comments=1"}, Contains: []string{
+			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel\n"}},
 		// A spec with several names prints on one line, as written; a
 		// hidden name prints as _ where the spec has values, as go doc
 		// prints it, and is left out of a var with a type and no values.
