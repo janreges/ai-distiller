@@ -45,13 +45,18 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //   - joined on one line, when its line breaks are only layout (it holds no
 //     comment, and no string, template or other literal whose content holds
 //     a line break) and the joined value is at most MaxValueLen long: first
-//     with the bodies of the functions in it that are written on one line
-//     as written, then, when that is too long, with them left out as in a
-//     Signature (`{ Articles, Auth, setToken: (_token) }`). A function body
-//     that spans lines is always left out (`{ get value() }`), and a class
-//     body that spans lines reads {...} (`class {...}`): only a line break
-//     may separate their statements and members, and joining them would
-//     change what they say (`return\n x` returns nothing);
+//     with the bodies of the functions in it as written (keepAll), then,
+//     when that is too long, with only those written on one line
+//     (keepOneLine), then with none (keepNone). A body in braces that spans
+//     lines is always left out, and a class body that spans lines reads
+//     {...} (`class {...}`): only a line break may separate their
+//     statements and members, and joining them would change what they say
+//     (`return\n x` returns nothing). An arrow function whose body is an
+//     expression has no statements and joins whole, also over several
+//     lines. A left-out body of an arrow function or function expression
+//     reads {...} after its arrow or parameters (`setToken: _token => {...}`,
+//     `(() => {...})()`, `function () {...}`; an expression body reads ...),
+//     a method's is left out as in a Signature (`{ get value() }`);
 //   - else its Placeholder.
 //
 // The work is linear in the size of the value: joining stops as soon as the
@@ -62,8 +67,8 @@ func Value(node *sitter.Node, source []byte) (string, bool) {
 	if len(raw) <= capBytes && bytes.IndexByte(raw, '\n') < 0 && fitsCap(raw) {
 		return string(raw), false
 	}
-	for _, keepBodies := range []bool{true, false} {
-		if j, ok := joined(node, source, keepBodies); ok {
+	for _, keep := range []keepBodies{keepAll, keepOneLine, keepNone} {
+		if j, ok := joined(node, source, keep); ok {
 			if layoutOnly(node, source) {
 				return j, true
 			}
@@ -108,11 +113,21 @@ func layoutOnly(node *sitter.Node, source []byte) bool {
 	return true
 }
 
+// keepBodies says which bodies of the functions in a value its joined form
+// keeps as written.
+type keepBodies int
+
+const (
+	keepNone    keepBodies = iota // none: they are left out
+	keepOneLine                   // those written on one line
+	keepAll                       // those, and an arrow function's expression body over several lines
+)
+
 // joined returns node on one line, as Signature writes it, with the bodies
-// of the functions in it kept as written when keepBodies is set, and false
-// when that is longer than MaxValueLen: writing stops there.
-func joined(node *sitter.Node, source []byte, keepBodies bool) (string, bool) {
-	s := &signer{source: source, prevEnd: node.StartByte(), keepBodies: keepBodies, limit: capBytes}
+// of the functions in it that keep says kept as written, and false when
+// that is longer than MaxValueLen: writing stops there.
+func joined(node *sitter.Node, source []byte, keep keepBodies) (string, bool) {
+	s := &signer{source: source, prevEnd: node.StartByte(), keepBodies: keep, joining: true, limit: capBytes}
 	s.walk(node)
 	if s.over || !fitsCap(s.b.Bytes()) {
 		return "", false
@@ -379,8 +394,13 @@ type signer struct {
 	// elideObjects: an object literal argument longer than MaxValueLen
 	// reads {...}.
 	elideObjects bool
-	// keepBodies: function bodies are written, not left out (joined).
-	keepBodies bool
+	// keepBodies: which function bodies are written, not left out (joined).
+	keepBodies keepBodies
+	// joining: the joined form of a value (Value). A left-out body of an
+	// arrow function or function expression reads {...} (an expression
+	// body ...) after its arrow or parameters, so the function still reads
+	// as one: `() => {...}`, not `()`.
+	joining bool
 	// tight: a line break before the next token is no whitespace at all,
 	// as between the children of a JSX element.
 	tight bool
@@ -422,16 +442,27 @@ func (s *signer) walk(node *sitter.Node) {
 		return
 	}
 	cut, isFn := bodyStart(node)
-	// Joining keeps a function body written on one line; one that spans
-	// lines may hold statements that only a line break separates, so it is
-	// left out as in a signature.
-	if isFn && s.keepBodies && bytes.IndexByte(s.source[cut:node.EndByte()], '\n') < 0 {
-		isFn = false
+	var body *sitter.Node
+	if isFn {
+		body = node.ChildByFieldName("body")
 	}
+	// Joining keeps a body written on one line; a body in braces that spans
+	// lines may hold statements that only a line break separates, so it is
+	// left out. An arrow function's expression body has no statements: with
+	// keepAll it stays, also over several lines.
+	if isFn && s.keepBodies != keepNone {
+		oneLine := bytes.IndexByte(s.source[cut:node.EndByte()], '\n') < 0
+		if oneLine || (s.keepBodies == keepAll && body.Kind() != "statement_block") {
+			isFn = false
+		}
+	}
+	// In the joined form a left-out body of a function value reads {...}
+	// (or ...) after the arrow; a method keeps its signature.
+	placeholder := isFn && s.joining && node.Kind() != "method_definition"
 	// `x => ...` without parentheses: its parameter list reads `(x)`, so the
-	// function stays recognisable once its body is gone.
+	// function stays recognisable once its body and arrow are gone.
 	var bare *sitter.Node
-	if isFn && node.Kind() == "arrow_function" {
+	if isFn && !placeholder && node.Kind() == "arrow_function" {
 		bare = node.ChildByFieldName("parameter")
 	}
 	for i := uint(0); i < node.ChildCount() && !s.over; i++ {
@@ -440,6 +471,15 @@ func (s *signer) walk(node *sitter.Node) {
 			continue
 		}
 		if isFn && child.StartByte() >= cut {
+			switch {
+			case !placeholder:
+			case child.Kind() == "=>":
+				s.walk(child)
+			case child.StartByte() == body.StartByte() && body.Kind() == "statement_block":
+				s.emit("{...}", child.StartByte(), child.EndByte())
+			case child.StartByte() == body.StartByte():
+				s.emit("...", child.StartByte(), child.EndByte())
+			}
 			continue
 		}
 		if bare != nil && child.StartByte() == bare.StartByte() && child.EndByte() == bare.EndByte() {

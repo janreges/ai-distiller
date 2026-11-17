@@ -90,8 +90,9 @@ var fixtures = []fixture{
 		check{Cap: "const-value-joined", Contains: []string{
 			"export const confPolicies = { confCanEdit: (confU: string) => true }\n",
 			"export const confStore = confConfigure({ confReducer: confRoot })\n",
-			"export const confCounter = { confInc() }\n"},
-			NotContains: []string{"this.confN++ this.confSave()"}},
+			"export const confCounter = { confInc() }\n",
+			"export const confOnce = (() => {...})()\n"},
+			NotContains: []string{"this.confN++ this.confSave()", "confA() confB()"}},
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confPolicies = {\n    confCanEdit: (confU: string) => true,\n}\n",
 			"export const confStore = confConfigure({\n    confReducer: confRoot,\n})\n"}},
@@ -221,8 +222,9 @@ var fixtures = []fixture{
 		check{Cap: "const-value-joined", Contains: []string{
 			"export const confJsJoined = { confA: 1, confB: \"x\" }\n",
 			"export const confJsGetter = { get confValue() }\n",
-			"export const ConfJsKlass = class {...}\n"},
-			NotContains: []string{"return this.confV", "confA = 1 confB = 2"}},
+			"export const ConfJsKlass = class {...}\n",
+			"export const confJsHandlers = { confClick: () => {...}, confView: (confS) => (confWrap(confS)) }\n"},
+			NotContains: []string{"return this.confV", "confA = 1 confB = 2", "confDo() confLog()"}},
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confJsMap = {\n    confKey: 1, // a comment is not layout\n    confRun(confArg) { return confArg; },\n}\n"}},
 		check{Cap: "class-field-value", Contains: []string{

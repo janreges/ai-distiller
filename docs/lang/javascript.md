@@ -76,11 +76,17 @@ The parser supports modern JavaScript features including:
 A variable's value prints as written when it is on one line and at most 80
 characters long. A value written over several lines prints joined on one line
 when its line breaks are only layout and the joined value fits 80 characters;
-when it does not fit, the bodies of the functions in it are left out, as in a
-signature. A function body that spans lines is always left out
-(`{ get value() }`), and a class body that spans lines reads `{...}`: only a
-line break may separate their statements, and joining them would change what
-they say (`return` followed by a line break returns nothing). A value that
+when it does not fit, the bodies of the functions in it written over several
+lines are left out, then all of them. A left-out body of an arrow function or
+function expression reads `{...}` after its arrow or parameters
+(`setToken: _token => {...}`, `(() => {...})()`, `function () {...}`; an
+expression body reads `...`), a method keeps its signature (`getData(id)`).
+A body in braces that spans lines is always left out (`{ get value() }`,
+`onClick: () => {...}`), and a class body that spans lines reads `{...}`:
+only a line break may separate their statements, and joining them would
+change what they say (`return` followed by a line break returns nothing). An
+arrow function whose body is an expression has no statements and joins over
+several lines (`(Story) => (<Router><Story /></Router>)`). A value that
 still does not fit, or that holds a comment or a
 string or template spanning lines, prints a placeholder of its kind, so the
 reader still sees that the variable has a value and what it is.
@@ -126,7 +132,7 @@ Distills to (with `--internal=1`, as nothing here is exported):
 const RETRIES = 3
 const limits = { min: 1, max: 10 }
 const routes = ['/home', '/login']
-const api = { name: 'MyAPI', getData(id), setToken: (_token) }
+const api = { name: 'MyAPI', getData(id), setToken: _token => {...} }
 const menu = [...]
 const store = configureStore(...)
 const cache = new Map(...)

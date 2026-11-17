@@ -86,6 +86,17 @@ export const ConfJsKlass = class {
     confA = 1
     confB = 2
 };
+// A function value keeps its arrow, its body in braces read {...}; an
+// expression body joins.
+export const confJsHandlers = {
+    confClick: () => {
+        confDo()
+        confLog()
+    },
+    confView: (confS) => (
+        confWrap(confS)
+    ),
+};
 export class ConfFields {
     confOnEvent = (confEvent) => {
         confLogEvent(confEvent);

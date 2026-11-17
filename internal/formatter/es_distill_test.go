@@ -285,7 +285,7 @@ func TestESLongConstInitialiserElided(t *testing.T) {
 		"export const R = { a: 1 } as const",
 		"export const S = ...",
 		"export const Q = [1, 2]",
-		"export const LP = { a: (x: number) }",
+		"export const LP = { a: (x: number) => ... }",
 		"export const LH = [...]",
 		"export const LR = {...} as const",
 	}, distillES(t, "consts.ts", ts, esDefault))
@@ -514,4 +514,29 @@ func TestESTemplateContentIsNotAnImport(t *testing.T) {
 		"const { join } = require('path')",
 		"export function f(a) { return join(a); }",
 	}, distillES(t, "req.js", req, esImpl))
+}
+
+// In a joined value a function keeps its arrow or keyword when its body is
+// left out, the body read {...} (an expression body ...): `() => {...}`,
+// not `()`, which reads as a value. An arrow function whose body is an
+// expression joins whole over several lines: it has no statements, and the
+// import its body uses stays.
+func TestESJoinedFunctionValuesKeepTheirArrow(t *testing.T) {
+	src := "import { BrowserRouter as Router } from 'react-router'\n" +
+		"export const handlers = {\n  onClick: () => {\n    doIt()\n    log()\n  },\n  onKey: (e) => e.key,\n" +
+		"  render: (Story) => (\n    <Router>\n      <Story />\n    </Router>\n  ),\n}\n" +
+		"export const iife = (() => {\n  const x = 1\n  return x\n})()\n" +
+		"export const iife2 = (async () => {\n  await go()\n})()\n" +
+		"export const fe = [function () {\n  a()\n  b()\n}]\n" +
+		"export const decorators = [\n  (Story) => (\n    <Router>\n      <Story />\n    </Router>\n  ),\n]\n"
+	for _, name := range []string{"fns.jsx", "fns.tsx"} {
+		assert.Equal(t, []string{
+			"import { BrowserRouter as Router } from 'react-router'",
+			"export const handlers = { onClick: () => {...}, onKey: (e) => e.key, render: (Story) => ... }",
+			"export const iife = (() => {...})()",
+			"export const iife2 = (async () => {...})()",
+			"export const fe = [function () {...}]",
+			"export const decorators = [(Story) => (<Router><Story /></Router>)]",
+		}, distillES(t, name, src, esDefault), name)
+	}
 }

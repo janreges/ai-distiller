@@ -141,6 +141,10 @@ export const confCounter = {
         this.confSave()
     },
 };
+export const confOnce = (() => {
+    confA()
+    confB()
+})();
 export const confHandlers = [
     confHttp.get("/conf/with/a/path/long/enough/to/pass/the/value/cap/once/joined", confHandler),
 ];

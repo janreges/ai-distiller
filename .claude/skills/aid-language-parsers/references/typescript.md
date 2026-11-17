@@ -104,10 +104,14 @@
   and at most `internal/language/esutil/esutil.go#MaxValueLen` (80)
   characters long; joined on one line when its line breaks are only layout
   (no comment, no string or template spanning lines) and the joined value
-  fits, first with the function bodies in it that are written on one line,
-  then without them; a function body that spans lines is always left out
-  and a class body that spans lines reads `{...}`, as only a line break may
-  separate their statements (ASI)
+  fits, first with the function bodies in it, then with those written on
+  one line, then with none; a body in braces that spans lines is always
+  left out and a class body that spans lines reads `{...}`, as only a line
+  break may separate their statements (ASI), while an arrow function's
+  expression body joins over several lines; a left-out body of an arrow
+  function or function expression reads `{...}` (an expression body `...`)
+  after its arrow or parameters (`() => {...}`, `function () {...}`), a
+  method keeps its signature (`{ get value() }`)
   (`internal/language/esutil/esutil.go#Value`); else a placeholder of its
   kind (`internal/language/esutil/esutil.go#Placeholder`): `{...}`, `[...]`,
   `configureStore(...)`, `z.object(...).strict()`, `new Map(...)`,

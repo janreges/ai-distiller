@@ -110,24 +110,39 @@ func TestValue(t *testing.T) {
 		{"const a = cond\n  ? 1\n  : 2;", "cond ? 1 : 2", true},
 		{"const a = {\n  on: () => go(1),\n};", "{ on: () => go(1) }", true},
 		{"const a = {\n  get v() { return 1 },\n};", "{ get v() { return 1 } }", true},
-		// A body that spans lines is left out: only a line break separates
-		// its statements (by ASI `return\n this.v` returns nothing); a class
-		// body that spans lines reads {...}.
+		// A body in braces that spans lines is left out: only a line break
+		// separates its statements (by ASI `return\n this.v` returns
+		// nothing). A method keeps its signature; a function value keeps its
+		// arrow or keyword, the body read {...}. A class body that spans
+		// lines reads {...}.
 		{"const a = {\n  get value() {\n    return\n      this.v\n  },\n};", "{ get value() }", true},
 		{"const a = {\n  inc() {\n    this.n++\n    this.save()\n  },\n};", "{ inc() }", true},
+		{"const a = {\n  f: (x: number): void => {\n    a()\n    b()\n  },\n};", "{ f: (x: number): void => {...} }", true},
+		{"const a = [\n  function () {\n    a()\n    b()\n  },\n];", "[function () {...}]", true},
+		{"const a = {\n  g: async function* gen() {\n    yield 1\n    yield 2\n  },\n};", "{ g: async function* gen() {...} }", true},
+		{"const a = (() => {\n  const x = 1\n  return x\n})();", "(() => {...})()", true},
+		{"const a = (async () => {\n  await go()\n})();", "(async () => {...})()", true},
 		{"const a = class {\n  a = 1\n  b = 2\n};", "class {...}", true},
 		{"const a = class extends Base {\n  x = 1;\n};", "class extends Base {...}", true},
 		{"const a = {\n  K: class { a = 1; b = 2 },\n};", "{ K: class { a = 1; b = 2 } }", true},
-		{"const a = (() => {\n  const x = 1\n  return x\n})();", "(())()", true},
-		{"const a = [\n  (x) =>\n    x + 1,\n];", "[(x)]", true},
+		// An arrow function whose body is an expression has no statements:
+		// it joins whole over several lines, a body in braces inside it
+		// following the rule above.
+		{"const a = [\n  (x) =>\n    x + 1,\n];", "[(x) => x + 1]", true},
+		{"const a = [\n  (Story) => (\n    <Router>\n      <Story />\n    </Router>\n  ),\n];", "[(Story) => (<Router><Story /></Router>)]", true},
+		{"const a = [\n  (xs) =>\n    xs.map((x) => {\n      a(x)\n      b(x)\n    }),\n];", "[(xs) => xs.map((x) => {...})]", true},
 		{"const a = {\n  a,\n  ...rest,\n};", "{ a, ...rest }", true},
 		{"const a = (\n  <A b=\"c\" />\n);", `(<A b="c" />)`, true},
 		// A line break between JSX children is no whitespace in JSX.
 		{"const a = (\n  <Router>\n    <Story />\n  </Router>\n);", "(<Router><Story /></Router>)", true},
-		// ... and when that is too long, with the bodies left out as in a
-		// signature.
+		// ... and when that is too long, with only the bodies written on one
+		// line, then with none: {...} in braces, ... for an expression.
 		{"const a = {\n  Articles,\n  Auth,\n  Comments,\n  Profile,\n  Tags,\n  setToken: _token => { token = _token; }\n};",
-			"{ Articles, Auth, Comments, Profile, Tags, setToken: (_token) }", true},
+			"{ Articles, Auth, Comments, Profile, Tags, setToken: _token => {...} }", true},
+		{"const a = {\n  onClick: () => {\n    doIt()\n    log()\n  },\n  onKey: (e) => e.key,\n  render: (Story) => (\n    <Router>\n      <Story />\n    </Router>\n  ),\n};",
+			"{ onClick: () => {...}, onKey: (e) => e.key, render: (Story) => ... }", true},
+		{"const a = {\n  onClick: () => { doIt(); log() },\n  onKey: (e) => e.key,\n  render: (Story) => (<Router><Story /></Router>),\n};",
+			"{ onClick: () => {...}, onKey: (e) => ..., render: (Story) => ... }", true},
 		// A comment, or a literal whose content holds a line break, is not
 		// layout: a placeholder.
 		{"const a = {\n  a: 1, // one\n};", "{...}", true},
