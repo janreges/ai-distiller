@@ -43,32 +43,39 @@ func initializer(stmt *sitter.Node) *sitter.Node {
 func TestSignature(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{"const a = forwardRef<HTMLButtonElement, ButtonProps>(({ variant = \"a\", ...props }, ref) => {\n  return <button ref={ref} {...props} />;\n});",
-			`forwardRef<HTMLButtonElement, ButtonProps>(({ variant = "a", ...props }, ref))`},
+			`forwardRef<HTMLButtonElement, ButtonProps>(({ variant = "a", ...props }, ref) => {...})`},
 		{"const a = memo(function List<T>({ items }: { items: T[] }) { return <ul/>; });",
-			"memo(function List<T>({ items }: { items: T[] }))"},
-		{"const a = <T,>(x: T): T => x;", "<T,>(x: T): T"},
-		{"const a = async (endpoint: string) => { await get(endpoint); };", "async (endpoint: string)"},
-		{"const a = x => x * 2;", "(x)"},
-		{"const a = { setToken: _token => { token = _token; } };", "{ setToken: (_token) }"},
-		{"const a = connect(async state => state.a, () => ({}))(View);", "connect(async (state), ())(View)"},
-		{"const a = useCallback((e: Event) => {\n  go(e);\n}, [go]);", "useCallback((e: Event), [go])"},
+			"memo(function List<T>({ items }: { items: T[] }) {...})"},
+		// A function keeps its arrow or keyword, its body in braces read
+		// {...}; an expression body stays while the signature fits
+		// MaxValueLen (joined over lines), else it reads ...
+		{"const a = <T,>(x: T): T => x;", "<T,>(x: T): T => x"},
+		{"const a = async (endpoint: string) => { await get(endpoint); };", "async (endpoint: string) => {...}"},
+		{"const a = x => x * 2;", "x => x * 2"},
+		{"const a = (x) => " + strings.Repeat("y", MaxValueLen) + ";", "(x) => ..."},
+		{"const a = debounce((e) =>\n  update(e), 300);", "debounce((e) => update(e), 300)"},
+		{"const a = { setToken: _token => { token = _token; } };", "{ setToken: _token => {...} }"},
+		{"const a = connect(async state => state.a, () => ({}))(View);", "connect(async state => state.a, () => ({}))(View)"},
+		{"const a = useCallback((e: Event) => {\n  go(e);\n}, [go]);", "useCallback((e: Event) => {...}, [go])"},
+		{"const a = debounce((e) => {\n  update(e)\n}, 300);", "debounce((e) => {...}, 300)"},
+		{"const a = forwardRef((props, ref) => {\n  return <input ref={ref} {...props} />\n});", "forwardRef((props, ref) => {...})"},
 		// A chain broken before its `.` or `?.` joins without a space.
-		{"const a = z\n  .string()\n  ?.refine((v) => {\n    return v;\n  });", "z.string()?.refine((v))"},
+		{"const a = z\n  .string()\n  ?.refine((v) => {\n    return v;\n  });", "z.string()?.refine((v) => {...})"},
 		{"const a = connect(\n  mapState, // state\n  mapDispatch,\n)(function View() { return null; });",
-			"connect(mapState, mapDispatch)(function View())"},
-		{"const a = styled.div(({ theme }) => ({ color: theme.c }));", "styled.div(({ theme }))"},
+			"connect(mapState, mapDispatch)(function View() {...})"},
+		{"const a = styled.div(({ theme }) => ({ color: theme.c }));", "styled.div(({ theme }) => ({ color: theme.c }))"},
 		{"const a = { get() { return 1; }, b: 2 };", "{ get(), b: 2 }"},
 		// A string or template literal that spans lines reads as its quotes
 		// around three dots, so the signature stays on one line.
-		{"const a = tag(`line one\n  line two`, (x) => x);", "tag(`...`, (x))"},
-		{"const a = wrap((t = `a\nb`, u = 'x\\\ny', v = `one line`) => t);", "wrap((t = `...`, u = '...', v = `one line`))"},
+		{"const a = tag(`line one\n  line two`, (x) => x);", "tag(`...`, (x) => x)"},
+		{"const a = wrap((t = `a\nb`, u = 'x\\\ny', v = `one line`) => t);", "wrap((t = `...`, u = '...', v = `one line`) => t)"},
 		// In a call that takes a function, an object literal argument over
 		// MaxValueLen reads {...}, at any depth; a shorter one stays.
 		{"const a = core.$constructor<T>(\"T\", (inst, def) => { init(); }, {\n  check(...chks) { return 1; },\n  with(...chks) { return 2; },\n" +
-			"  clone(def, params) { return 3; },\n  brand() {},\n  register(reg, meta) {},\n});", `core.$constructor<T>("T", (inst, def), {...})`},
+			"  clone(def, params) { return 3; },\n  brand() {},\n  register(reg, meta) {},\n});", `core.$constructor<T>("T", (inst, def) => {...}, {...})`},
 		{"const a = make(\"N\", (inst) => {}, util.derived({ minValue: (inst) => 1 }, {\n  gt(value, params) {}, gte(value, params) {},\n" +
-			"  lt(value, params) {}, lte(value, params) {}, positive(params) {},\n}));", `make("N", (inst), util.derived({ minValue: (inst) }, {...}))`},
-		{"const a = useStore((s) => s.a, { equal: shallow });", "useStore((s), { equal: shallow })"},
+			"  lt(value, params) {}, lte(value, params) {}, positive(params) {},\n}));", `make("N", (inst) => {}, util.derived({ minValue: (inst) => 1 }, {...}))`},
+		{"const a = useStore((s) => s.a, { equal: shallow });", "useStore((s) => s.a, { equal: shallow })"},
 		// A call that takes no function keeps its arguments.
 		{"const a = defineConfig({ plugins: [react()], test: { environment: 'jsdom', setupFiles: './setup.ts', coverage: { provider: 'v8' } } });",
 			"defineConfig({ plugins: [react()], test: { environment: 'jsdom', setupFiles: './setup.ts', coverage: { provider: 'v8' } } })"},
@@ -258,7 +265,7 @@ func TestExport(t *testing.T) {
 		{`export type { T } from "./t";`, &ir.DistilledExport{Module: "./t", IsType: true, Symbols: []ir.ImportedSymbol{sym("T", "")}}},
 		{`export { type P, V };`, &ir.DistilledExport{Symbols: []ir.ImportedSymbol{{Name: "P", IsType: true}, sym("V", "")}}},
 		{`export default Inner;`, &ir.DistilledExport{IsDefault: true, Value: "Inner"}},
-		{"export default memo(function L() {\n  return 1;\n});", &ir.DistilledExport{IsDefault: true, Value: "memo(function L())", Implementation: "memo(function L() {\n  return 1;\n})"}},
+		{"export default memo(function L() {\n  return 1;\n});", &ir.DistilledExport{IsDefault: true, Value: "memo(function L() {...})", Implementation: "memo(function L() {\n  return 1;\n})"}},
 		{`export = Foo;`, &ir.DistilledExport{Value: "Foo"}},
 		{`export as namespace Lib;`, &ir.DistilledExport{Namespace: "Lib"}},
 		// Declarations and class expressions are the processor's.
@@ -275,11 +282,11 @@ func TestExport(t *testing.T) {
 			&ir.DistilledExport{IsDefault: true, Value: "{...}", Implementation: "{\n  a: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',\n  b: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',\n}"}},
 		{"export default `\n<b>x</b>\n`;", &ir.DistilledExport{IsDefault: true, Value: "...", Implementation: "`\n<b>x</b>\n`"}},
 		{"export = \"a\\\nb\";", &ir.DistilledExport{Value: "...", Implementation: "\"a\\\nb\""}},
-		{"export default (t = `multi\nline`) => t;", &ir.DistilledExport{IsDefault: true, Value: "(t = `...`)", Implementation: "(t = `multi\nline`) => t"}},
+		{"export default (t = `multi\nline`) => t;", &ir.DistilledExport{IsDefault: true, Value: "(t = `...`) => t", Implementation: "(t = `multi\nline`) => t"}},
 		// `export =` has the same rule.
 		{"export = {\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n};", &ir.DistilledExport{Value: "{ alpha: 'aaaaaaaaaaaaaaaaaaaa' }", Implementation: "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n}"}},
 		{"export = connect(\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,\n)(function V() {});",
-			&ir.DistilledExport{Value: "connect(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)(function V())",
+			&ir.DistilledExport{Value: "connect(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)(function V() {})",
 				Implementation: "connect(\n  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,\n)(function V() {})"}},
 	} {
 		t.Run(tc.src, func(t *testing.T) {
@@ -344,7 +351,7 @@ func TestValueAndSignatureAreLinear(t *testing.T) {
 		start := time.Now()
 		sig := Signature(initializer(stmt), source)
 		assert.Less(t, time.Since(start), sigLimit, "Signature of a call with a 40,000-element array")
-		assert.True(t, strings.HasPrefix(sig, "make((), [{ id: 0, name: \"item0\" }, { id: 1,"), sig[:80])
+		assert.True(t, strings.HasPrefix(sig, "make(() => {}, [{ id: 0, name: \"item0\" }, { id: 1,"), sig[:80])
 		assert.True(t, strings.HasSuffix(sig, "{ id: 39999, name: \"item39999\" }])"), sig[len(sig)-80:])
 	})
 }

@@ -117,9 +117,9 @@ func TestTS_ClassFieldInitializer(t *testing.T) {
 	}
 	for name, want := range map[string][2]string{
 		"cfg":   {"{ a: 1 }", "{\n    a: 1,\n  }"},
-		"h":     {"(e: Event): void", "(e: Event): void => {\n    go(e);\n  }"},
-		"g":     {"function named(x: number)", "function named(x: number) {\n    return x;\n  }"},
-		"d":     {"debounce((e), 300)", "debounce((e) => {\n    go(e);\n  }, 300)"},
+		"h":     {"(e: Event): void => {...}", "(e: Event): void => {\n    go(e);\n  }"},
+		"g":     {"function named(x: number) {...}", "function named(x: number) {\n    return x;\n  }"},
+		"d":     {"debounce((e) => {...}, 300)", "debounce((e) => {\n    go(e);\n  }, 300)"},
 		"list":  {"[...]", "[\n    \"" + strings.Repeat("x", 100) + "\",\n  ]"},
 		"short": {"1", ""},
 		"x":     {"", ""},
@@ -521,7 +521,7 @@ func TestTS_ParametersAsWritten(t *testing.T) {
 	m := f.Children[1].(*ir.DistilledClass).Children[0].(*ir.DistilledFunction)
 	assert.Equal(t, []ir.Parameter{
 		{Name: "this", Type: ir.TypeRef{Name: "K"}},
-		{Name: "e", DefaultValue: "()"},
+		{Name: "e", DefaultValue: "() => {...}"},
 	}, m.Parameters)
 }
 
@@ -586,7 +586,7 @@ func TestTS_OptionalReadonlyAndIndexSignatures(t *testing.T) {
 // A const initialised with an untyped arrow function is a function with its
 // type parameters; a typed arrow function, a function expression and a call
 // that takes a function are fields whose DefaultValue is the signature and
-// whose Implementation is the initializer as written.
+// whose Implementation is the initializer as written, when that differs.
 func TestTS_FunctionValuedVariables(t *testing.T) {
 	f := parseTS(t, "export const fn = <T,>(x: T): T => x;\n"+
 		"const h: H = (req) => req;\n"+
@@ -598,10 +598,10 @@ func TestTS_FunctionValuedVariables(t *testing.T) {
 	assert.Equal(t, []ir.TypeParam{{Name: "T"}}, fn.TypeParams)
 	field := func(i int) *ir.DistilledField { return f.Children[i].(*ir.DistilledField) }
 	assert.Equal(t, "H", field(1).Type.Name)
-	assert.Equal(t, "(req)", field(1).DefaultValue)
-	assert.Equal(t, "(req) => req", field(1).Implementation)
-	assert.Equal(t, "function (a: number)", field(2).DefaultValue)
-	assert.Equal(t, "forwardRef<E, P>(({ v = 1 }, ref))", field(3).DefaultValue)
+	assert.Equal(t, "(req) => req", field(1).DefaultValue)
+	assert.Equal(t, "", field(1).Implementation) // the same: nothing more to print
+	assert.Equal(t, "function (a: number) {...}", field(2).DefaultValue)
+	assert.Equal(t, "forwardRef<E, P>(({ v = 1 }, ref) => {...})", field(3).DefaultValue)
 	assert.Equal(t, "forwardRef<E, P>(({ v = 1 }, ref) => {\n  return v;\n})", field(3).Implementation)
 	assert.Equal(t, "compose(a, b)", field(4).DefaultValue)
 	assert.Equal(t, "", field(4).Implementation)

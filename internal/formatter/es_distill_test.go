@@ -195,7 +195,7 @@ func TestESExportValuePlaceholder(t *testing.T) {
 		distillES(t, "vite.config.js", "export default defineConfig({\n  plugins: [react(), tsconfigPaths(), svgr({ exportAsDefault: true })],\n});\n", esDefault))
 	// The function of `export default` keeps its body with
 	// --implementation=1, as a declared function does.
-	assert.Equal(t, []string{"export default memo(function List(props))"},
+	assert.Equal(t, []string{"export default memo(function List(props) {...})"},
 		distillES(t, "list.js", "export default memo(function List(props) {\n  return props.a;\n});\n", esDefault))
 	assert.Equal(t, []string{"export default memo(function List(props) {", "    return props.a;", "})"},
 		distillES(t, "list.js", "export default memo(function List(props) {\n  return props.a;\n});\n", esImpl))
@@ -210,12 +210,12 @@ func TestESLongObjectArgumentInWrapperCall(t *testing.T) {
 	ts := "export const ZodType: Ctor<ZodType> = core.$constructor<ZodType>(\"ZodType\", (inst, def) => {\n  init(inst);\n}, " + methods + ");\n" +
 		"export const small = core.$constructor(\"S\", (inst) => {}, { a() {} });\n"
 	assert.Equal(t, []string{
-		`export const ZodType: Ctor<ZodType> = core.$constructor<ZodType>("ZodType", (inst, def), {...})`,
-		`export const small = core.$constructor("S", (inst), { a() })`,
+		`export const ZodType: Ctor<ZodType> = core.$constructor<ZodType>("ZodType", (inst, def) => {...}, {...})`,
+		`export const small = core.$constructor("S", (inst) => {}, { a() })`,
 	}, distillES(t, "schemas.ts", ts, esDefault))
 
 	js := "export const ZodType = core.$constructor(\"ZodType\", (inst, def) => {\n  init(inst);\n}, " + methods + ");\n"
-	assert.Equal(t, []string{`export const ZodType = core.$constructor("ZodType", (inst, def), {...})`},
+	assert.Equal(t, []string{`export const ZodType = core.$constructor("ZodType", (inst, def) => {...}, {...})`},
 		distillES(t, "schemas.js", js, esDefault))
 }
 
@@ -228,7 +228,7 @@ func TestESMultiLineLiteralKeepsOneLine(t *testing.T) {
 	assert.Equal(t, []string{"export function e(t = `...`): void", "export default ..."}, distillES(t, "tmpl.ts", ts, esDefault))
 
 	js := "export const C = styled(Base)((p) => p.a, `\n  color: red;\n`);\nexport default `\nx\n`;\n"
-	assert.Equal(t, []string{"export const C = styled(Base)((p), `...`)", "export default ..."}, distillES(t, "tmpl.js", js, esDefault))
+	assert.Equal(t, []string{"export const C = styled(Base)((p) => p.a, `...`)", "export default ..."}, distillES(t, "tmpl.js", js, esDefault))
 
 	tmpl := "export const Q = `\nquery {\n  user\n}\n`;\nexport default `\n<b>x</b>\n`;\n"
 	for _, name := range []string{"q.ts", "q.js"} {
@@ -341,7 +341,7 @@ func TestESConstantValuePlaceholders(t *testing.T) {
 }
 
 // A class field follows the rule of a constant: a function prints its
-// signature without the body, any other value as written, joined or as a
+// signature, its body read {...}, any other value as written, joined or as a
 // placeholder; --implementation=1 prints the whole initializer indented
 // under the field, its last line closing at the field's indentation.
 func TestESClassFieldValues(t *testing.T) {
@@ -353,8 +353,8 @@ func TestESClassFieldValues(t *testing.T) {
 		assert.Equal(t, []string{"export class A {",
 			"    " + prefix + "static cfg = { a: 1, b: 2 }",
 			"    " + prefix + "list = [...]",
-			"    " + prefix + "h = (e)",
-			"    " + prefix + "d = debounce((e), 300)",
+			"    " + prefix + "h = (e) => {...}",
+			"    " + prefix + "d = debounce((e) => {...}, 300)",
 			"    " + prefix + "short = { a: 1 }",
 			"}"}, distillES(t, name, src, esDefault), name)
 		assert.Equal(t, []string{"export class A {",
@@ -537,6 +537,36 @@ func TestESJoinedFunctionValuesKeepTheirArrow(t *testing.T) {
 			"export const iife2 = (async () => {...})()",
 			"export const fe = [function () {...}]",
 			"export const decorators = [(Story) => (<Router><Story /></Router>)]",
+		}, distillES(t, name, src, esDefault), name)
+	}
+}
+
+// The signature form follows the same rule (the coordinator's input plus
+// more): a class field that holds a function and a call that takes one keep
+// the function's arrow or keyword, its body in braces read {...} ({} when it
+// is empty), an expression body joined while it fits, else ... Nothing reads
+// as a parenthesised value.
+func TestESSignatureFunctionValuesKeepTheirArrow(t *testing.T) {
+	long := "compute(" + strings.Repeat("a", 80) + ")"
+	src := "export class Timer {\n  onExpire = (reason) => {\n    console.log(reason)\n  }\n" +
+		"  onKey = (e) =>\n    e.key\n  onLong = (e) => " + long + "\n" +
+		"  onFn = function (x) {\n    return x\n  }\n}\n" +
+		"export const onScroll = debounce((e) => {\n  update(e)\n}, 300)\n" +
+		"export const Input = forwardRef((props, ref) => {\n  return <input ref={ref} {...props} />\n})\n" +
+		"export const p = new Promise((resolve) => {\n  setTimeout(resolve, 1)\n})\n" +
+		"export const noop = make(() => {})\n"
+	for name, prefix := range map[string]string{"sig.js": "", "sig.tsx": "public "} {
+		assert.Equal(t, []string{
+			"export class Timer {",
+			"    " + prefix + "onExpire = (reason) => {...}",
+			"    " + prefix + "onKey = (e) => e.key",
+			"    " + prefix + "onLong = (e) => ...",
+			"    " + prefix + "onFn = function (x) {...}",
+			"}",
+			"export const onScroll = debounce((e) => {...}, 300)",
+			"export const Input = forwardRef((props, ref) => {...})",
+			"export const p = new Promise((resolve) => {...})",
+			"export const noop = make(() => {})",
 		}, distillES(t, name, src, esDefault), name)
 	}
 }

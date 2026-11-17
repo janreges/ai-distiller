@@ -313,7 +313,7 @@ type DistilledField struct {
 	Decorators   []string   `json:"decorators,omitempty"`
 	// Implementation is the whole initializer of a JavaScript or TypeScript
 	// variable whose DefaultValue is that initializer's signature with the
-	// function bodies left out (`forwardRef((props, ref))`). Like a
+	// function bodies left out (`forwardRef((props, ref) => {...})`). Like a
 	// function's Implementation, the stripper keeps it only with
 	// --implementation=1, and the text formatters then print it instead of
 	// DefaultValue.

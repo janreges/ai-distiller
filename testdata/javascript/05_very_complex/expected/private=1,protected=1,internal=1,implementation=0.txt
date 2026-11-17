@@ -90,5 +90,5 @@ function* counterTask()
 function* dataFetcherTask(task)
 function* complexIteratorTask()
 const scheduler = new CooperativeScheduler()
-const objectPool = new MemoryPool(())
+const objectPool = new MemoryPool(() => ({ data: null, reset() }))
 </file>

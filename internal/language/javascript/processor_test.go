@@ -459,7 +459,7 @@ func TestJS_ParameterDefaults(t *testing.T) {
 func TestJS_WrapperConst(t *testing.T) {
 	f := parseJS(t, "const Button = forwardRef(({ variant = 'a', ...props }, ref) => {\n  return props;\n});\nconst Plain = make(1);\n")
 	b := f.Children[0].(*ir.DistilledField)
-	assert.Equal(t, "forwardRef(({ variant = 'a', ...props }, ref))", b.DefaultValue)
+	assert.Equal(t, "forwardRef(({ variant = 'a', ...props }, ref) => {...})", b.DefaultValue)
 	assert.Equal(t, "forwardRef(({ variant = 'a', ...props }, ref) => {\n  return props;\n})", b.Implementation)
 	p := f.Children[1].(*ir.DistilledField)
 	assert.Equal(t, "make(1)", p.DefaultValue)
@@ -516,9 +516,9 @@ func TestJS_ClassFieldInitializer(t *testing.T) {
 	}
 	for name, want := range map[string][2]string{
 		"cfg":   {"{ a: 1 }", "{\n    a: 1,\n  }"},
-		"h":     {"(e)", "(e) => {\n    go(e);\n  }"},
-		"g":     {"async function named(x)", "async function named(x) {\n    return x;\n  }"},
-		"d":     {"debounce((e), 300)", "debounce((e) => {\n    go(e);\n  }, 300)"},
+		"h":     {"(e) => {...}", "(e) => {\n    go(e);\n  }"},
+		"g":     {"async function named(x) {...}", "async function named(x) {\n    return x;\n  }"},
+		"d":     {"debounce((e) => {...}, 300)", "debounce((e) => {\n    go(e);\n  }, 300)"},
 		"list":  {"[...]", "[\n    '" + long + "',\n  ]"},
 		"short": {"1", ""},
 		"bare":  {"", ""},

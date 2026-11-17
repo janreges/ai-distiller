@@ -97,14 +97,14 @@ var fixtures = []fixture{
 			"export const confPolicies = {\n    confCanEdit: (confU: string) => true,\n}\n",
 			"export const confStore = confConfigure({\n    confReducer: confRoot,\n})\n"}},
 		check{Cap: "class-field-value", Contains: []string{
-			"    public confOnEvent = (confEvent: string): void\n",
+			"    public confOnEvent = (confEvent: string): void => {...}\n",
 			"    public static confDefaults = { confA: 1 }\n",
 			"    public confTable = [...]\n"},
 			NotContains: []string{"confLogEvent"}},
 		check{Cap: "class-field-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"    public confOnEvent = (confEvent: string): void => {\n        confLogEvent(confEvent);\n    }\n",
 			"    public static confDefaults = {\n        confA: 1,\n    }\n"}},
-		check{Cap: "wrapper-call-long-object-argument", Contains: []string{`export const confCtor = confMake("ConfCtor", (confInst), {...})`}},
+		check{Cap: "wrapper-call-long-object-argument", Contains: []string{`export const confCtor = confMake("ConfCtor", (confInst) => {}, {...})`}},
 		check{Cap: "export-import-require", Contains: []string{"export import confReq = require('conf-req')"}},
 		check{Cap: "import-names-with-dollar", Contains: []string{
 			"import type { $ConfDollar } from './conf-dollar'", "import { confObs$ } from './conf-obs'"}},
@@ -132,9 +132,9 @@ var fixtures = []fixture{
 		check{Cap: "multi-line-type-on-one-line", Contains: []string{"export function confMultiType(confM: { confK: string; }): void"}},
 		check{Cap: "multi-line-literal-on-one-line", Contains: []string{"export function confTmplDefault(confT = `...`): void"}},
 		check{Cap: "wrapper-const-signature", Contains: []string{
-			"export const confWrapped = confWrap<string>((confP: string))",
+			"export const confWrapped = confWrap<string>((confP: string) => {...})\n",
 			"export const confGeneric = async <T>(confV: T): Promise<T>",
-			"export const confTypedArrow: ConfHandler = (confReq)"},
+			"export const confTypedArrow: ConfHandler = (confReq) => confReq\n"},
 			NotContains: []string{"CONF_WRAPPED_BODY"}},
 		check{Cap: "wrapper-const-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confWrapped = confWrap<string>((confP: string) => {",
@@ -181,7 +181,7 @@ var fixtures = []fixture{
 			Contains: []string{"import ConfReact, { confHook as confUseHook } from 'conf-react'"}},
 		check{Cap: "import-alias-used", Contains: []string{"import ConfReact, { confHook as confUseHook } from 'conf-react'"}},
 		check{Cap: "wrapper-const-signature", Contains: []string{
-			"export const confWrapped = confWrap((confP))",
+			"export const confWrapped = confWrap((confP) => {...})\n",
 			"export const confAsyncArrow = async (confU)"},
 			NotContains: []string{"CONF_WRAPPED_BODY"}},
 		check{Cap: "wrapper-const-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
@@ -228,7 +228,7 @@ var fixtures = []fixture{
 		check{Cap: "const-value-implementation", Flags: []string{"--implementation=1"}, Contains: []string{
 			"export const confJsMap = {\n    confKey: 1, // a comment is not layout\n    confRun(confArg) { return confArg; },\n}\n"}},
 		check{Cap: "class-field-value", Contains: []string{
-			"    confOnEvent = (confEvent)\n",
+			"    confOnEvent = (confEvent) => {...}\n",
 			"    static confDefaults = { confA: 1 }\n"},
 			NotContains: []string{"confLogEvent"}},
 		check{Cap: "class-field-implementation", Flags: []string{"--implementation=1"}, Contains: []string{

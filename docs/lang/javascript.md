@@ -139,7 +139,7 @@ const cache = new Map(...)
 
 class Session {
     static defaults = { ttl: 3600 }
-    onExpire = (reason)
+    onExpire = (reason) => {...}
 }
 ```
 
@@ -147,7 +147,11 @@ A call keeps its callee when that is short (`z.object(...).strict()` for a
 chain), a tagged template reads `` styled.div`...` ``, a short `as const` or
 `satisfies T` stays (`{...} as const`), and any other long value reads `...`.
 A value that holds a function prints its signature instead (see "Wrapped
-components and callbacks" below).
+components and callbacks" below): a function in it keeps its arrow or
+`function` keyword and its body in braces reads `{...}`
+(`debounce((e) => {...}, 300)`). An arrow function that is itself the value
+of a variable prints as a function instead (see "Arrow functions assigned to
+a variable" below).
 
 ## What Works Well
 
@@ -155,7 +159,7 @@ components and callbacks" below).
 - ✅ **Function signatures** with all parameters and default values
 - ✅ **Return types** from JSDoc `@returns` annotations
 - ✅ **Async/generator detection** with proper prefixes for functions and class methods
-- ✅ **Constant values** as written when short and on one line, joined on one line when they span lines only by layout and fit 80 characters, else a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); a class field follows the same rule, and one that holds a function prints its signature without the body; an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
+- ✅ **Constant values** as written when short and on one line, joined on one line when they span lines only by layout and fit 80 characters, else a placeholder of their kind (`{...}`, `[...]`, `configureStore(...)`); a class field follows the same rule, and one that holds a function prints its signature with the body in braces read `{...}` (`onExpire = (reason) => {...}`); an object literal no longer prints its keys alone (`{ a, b }`, which in JavaScript means `{ a: a, b: b }`)
 - ✅ **ES6 classes** with constructors, methods, getters/setters
 - ✅ **Exported declarations** are printed with their `export` or `export default` keyword, as in TypeScript (`export const createClient = (apiKey)`, `export default class {` for an anonymous class); a class prints with braces, as in TypeScript (`class App extends React.Component {` ... `}`); `module.exports = ...` is shown only with `--comments=1`
 - ✅ **React import kept for JSX** - the unused-import filter keeps the import that binds `React` (`import React from 'react'`, `import * as React from 'react'`) in a file with JSX and in any `.jsx` file: the classic JSX transform compiles `<div />` to `React.createElement('div')`, although the distilled text never names `React`
@@ -172,7 +176,7 @@ components and callbacks" below).
 - ✅ **Arrow functions assigned to a variable** - printed with their keyword and parameters (`const createClient = (apiKey)`, `const quickGet = async (endpoint)`, `let f = (a)`); `=> body` only with `--implementation=1`
 - ✅ **Variables** print with the keyword they were declared with: `const`, `let` or `var`
 - ✅ **Function expressions assigned to a variable** - printed as function expressions (`const fe = function (a)`, `const ge = function* ()`, `const af = async function (x)`); the function's own name (`function named(x)`) is not printed
-- ✅ **Wrapped components and callbacks** - a constant initialised with a call that takes a function prints the call with each function's parameters and no body: `export const Button = forwardRef(({ variant = "a", ...props }, ref))`, `export const List = memo(function List({ items }))`; an object literal argument longer than 80 characters prints as `{...}` (`core.$constructor("ZodType", (inst, def), {...})`) and a template literal that spans lines as `` `...` ``; the whole initializer with `--implementation=1`
+- ✅ **Wrapped components and callbacks** - a constant initialised with a call that takes a function prints the call with each function's signature, its body in braces read `{...}` (`{}` when empty) and an expression body kept while the call fits 80 characters, else `...` (`useStore((s) => s.a)`): `export const Button = forwardRef(({ variant = "a", ...props }, ref) => {...})`, `export const List = memo(function List({ items }) {...})`, `export const onScroll = debounce((e) => {...}, 300)`; an object literal argument longer than 80 characters prints as `{...}` (`core.$constructor("ZodType", (inst, def) => {...}, {...})`) and a template literal that spans lines as `` `...` ``; the whole initializer with `--implementation=1`
 - ⚠️ **Top-level visibility** - JavaScript has no visibility keyword for top-level declarations, so non-exported functions and constants are printed too
 
 ### Known Limitations

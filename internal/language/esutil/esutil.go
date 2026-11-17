@@ -24,8 +24,8 @@ const MaxValueLen = 80
 // the expression of `export default` or `export =`, prints by default, and
 // the initializer as written when that differs, which prints with
 // --implementation=1. A function, or a call that takes one
-// (`forwardRef((props, ref) => ...)`), prints its Signature, without the
-// bodies; any other value prints its Value.
+// (`forwardRef((props, ref) => {...})`), prints its Signature, without the
+// bodies in braces; any other value prints its Value.
 func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 	if IsFunction(node) || TakesFunction(node) {
 		value = Signature(node, source)
@@ -54,9 +54,10 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //     (`return\n x` returns nothing). An arrow function whose body is an
 //     expression has no statements and joins whole, also over several
 //     lines. A left-out body of an arrow function or function expression
-//     reads {...} after its arrow or parameters (`setToken: _token => {...}`,
-//     `(() => {...})()`, `function () {...}`; an expression body reads ...),
-//     a method's is left out as in a Signature (`{ get value() }`);
+//     reads {...} after its arrow or parameters, as in a Signature
+//     (`setToken: _token => {...}`, `(() => {...})()`, `function () {...}`;
+//     an expression body reads ...), a method's is left out
+//     (`{ get value() }`);
 //   - else its Placeholder.
 //
 // The work is linear in the size of the value: joining stops as soon as the
@@ -127,7 +128,7 @@ const (
 // of the functions in it that keep says kept as written, and false when
 // that is longer than MaxValueLen: writing stops there.
 func joined(node *sitter.Node, source []byte, keep keepBodies) (string, bool) {
-	s := &signer{source: source, prevEnd: node.StartByte(), keepBodies: keep, joining: true, limit: capBytes}
+	s := &signer{source: source, prevEnd: node.StartByte(), keepBodies: keep, limit: capBytes}
 	s.walk(node)
 	if s.over || !fitsCap(s.b.Bytes()) {
 		return "", false
@@ -361,15 +362,20 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 }
 
 // Signature returns the source text of node, an expression, as written but
-// with the body of every function in it left out: an arrow function keeps
-// its `async`, type parameters, parameters (a lone parameter written without
-// parentheses gets them: `x => x` reads `(x)`) and return type, a function
-// expression its keyword, name, parameters and return type; a class body
-// that spans lines reads {...}. Comments are
-// left out, and whitespace that holds a line break becomes one space (none
-// after `(`, `[` or `<`, before `)`, `]`, `>`, `,`, `;` or the `.` or `?.`
-// of a member access, or between the children of a JSX element, and a
-// trailing comma before a closing bracket goes), so the result is one line.
+// with the body in braces of every function in it left out. An arrow
+// function or function expression keeps everything before its body, its
+// arrow or keyword too, and its body reads {...} ({} when it is empty), so
+// it still reads as a function: `(e) => {...}`,
+// `async function named(x) {...}`. A method keeps its signature without the
+// body (`get value()`). An arrow function's expression body has no
+// statements and follows the rule of a joined Value: it is kept, joined on
+// one line, while the signature fits MaxValueLen (first every one, then
+// those written on one line), else it reads ... (`(Story) => ...`). A class
+// body that spans lines reads {...}. Comments are left out, and whitespace
+// that holds a line break becomes one space (none after `(`, `[` or `<`,
+// before `)`, `]`, `>`, `,`, `;` or the `.` or `?.` of a member access, or
+// between the children of a JSX element, and a trailing comma before a
+// closing bracket goes), so the result is one line.
 // Strings and template literals are kept verbatim, except one that spans
 // lines: it reads three dots between its own quote characters, so the
 // signature stays on one line. In the signature of a call that takes a
@@ -377,11 +383,21 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 // depth, reads `{...}` when its own signature is longer than MaxValueLen.
 //
 //	forwardRef<B, P>(({ a = 1, ...rest }, ref) => { ... })
-//	  -> forwardRef<B, P>(({ a = 1, ...rest }, ref))
+//	  -> forwardRef<B, P>(({ a = 1, ...rest }, ref) => {...})
 //	core.$constructor("ZodType", (inst, def) => { ... }, { check(...chks) { ... }, ... })
-//	  -> core.$constructor("ZodType", (inst, def), {...})
+//	  -> core.$constructor("ZodType", (inst, def) => {...}, {...})
+//	(e) => e.key   -> (e) => e.key
 func Signature(node *sitter.Node, source []byte) string {
-	s := &signer{source: source, prevEnd: node.StartByte(), elideObjects: TakesFunction(node)}
+	elide := TakesFunction(node)
+	for _, keep := range []keepBodies{keepAll, keepOneLine} {
+		s := &signer{source: source, prevEnd: node.StartByte(), elideObjects: elide,
+			keepBodies: keep, noBraces: true, limit: capBytes}
+		s.walk(node)
+		if !s.over && fitsCap(s.b.Bytes()) {
+			return s.b.String()
+		}
+	}
+	s := &signer{source: source, prevEnd: node.StartByte(), elideObjects: elide}
 	s.walk(node)
 	return s.b.String()
 }
@@ -396,11 +412,9 @@ type signer struct {
 	elideObjects bool
 	// keepBodies: which function bodies are written, not left out (joined).
 	keepBodies keepBodies
-	// joining: the joined form of a value (Value). A left-out body of an
-	// arrow function or function expression reads {...} (an expression
-	// body ...) after its arrow or parameters, so the function still reads
-	// as one: `() => {...}`, not `()`.
-	joining bool
+	// noBraces: of those, only expression bodies (Signature); a body in
+	// braces is always left out.
+	noBraces bool
 	// tight: a line break before the next token is no whitespace at all,
 	// as between the children of a JSX element.
 	tight bool
@@ -450,21 +464,16 @@ func (s *signer) walk(node *sitter.Node) {
 	// lines may hold statements that only a line break separates, so it is
 	// left out. An arrow function's expression body has no statements: with
 	// keepAll it stays, also over several lines.
-	if isFn && s.keepBodies != keepNone {
+	if isFn && s.keepBodies != keepNone && (!s.noBraces || body.Kind() != "statement_block") {
 		oneLine := bytes.IndexByte(s.source[cut:node.EndByte()], '\n') < 0
 		if oneLine || (s.keepBodies == keepAll && body.Kind() != "statement_block") {
 			isFn = false
 		}
 	}
-	// In the joined form a left-out body of a function value reads {...}
-	// (or ...) after the arrow; a method keeps its signature.
-	placeholder := isFn && s.joining && node.Kind() != "method_definition"
-	// `x => ...` without parentheses: its parameter list reads `(x)`, so the
-	// function stays recognisable once its body and arrow are gone.
-	var bare *sitter.Node
-	if isFn && !placeholder && node.Kind() == "arrow_function" {
-		bare = node.ChildByFieldName("parameter")
-	}
+	// A left-out body of a function value reads {...} (or ...) after its
+	// arrow or parameters, so the function still reads as one: `() => {...}`,
+	// not `()`, which reads as a value. A method keeps its signature.
+	placeholder := isFn && node.Kind() != "method_definition"
 	for i := uint(0); i < node.ChildCount() && !s.over; i++ {
 		child := node.Child(i)
 		if child == nil {
@@ -475,17 +484,13 @@ func (s *signer) walk(node *sitter.Node) {
 			case !placeholder:
 			case child.Kind() == "=>":
 				s.walk(child)
+			case child.StartByte() == body.StartByte() && body.Kind() == "statement_block" && body.NamedChildCount() == 0:
+				s.emit("{}", child.StartByte(), child.EndByte()) // empty: as written
 			case child.StartByte() == body.StartByte() && body.Kind() == "statement_block":
 				s.emit("{...}", child.StartByte(), child.EndByte())
 			case child.StartByte() == body.StartByte():
 				s.emit("...", child.StartByte(), child.EndByte())
 			}
-			continue
-		}
-		if bare != nil && child.StartByte() == bare.StartByte() && child.EndByte() == bare.EndByte() {
-			s.emit("(", child.StartByte(), child.StartByte())
-			s.walk(child)
-			s.emit(")", child.EndByte(), child.EndByte())
 			continue
 		}
 		// An object literal passed to a call is left out as {...} when its

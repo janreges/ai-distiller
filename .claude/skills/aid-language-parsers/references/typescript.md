@@ -93,8 +93,10 @@
   is a function expression, a typed arrow function or a call that takes a
   function (`forwardRef((props, ref) => ...)`, `new Pool(() => ...)`,
   `internal/language/esutil/esutil.go#TakesFunction`), `DefaultValue` is its
-  text with the function bodies left out
-  (`internal/language/esutil/esutil.go#Signature`; in a call that takes a
+  text with the function bodies in braces left out, each function keeping
+  its arrow or keyword and its body reading `{...}` (`{}` when empty), an
+  expression body kept, joined, while the signature fits 80 characters, else
+  `...` (`internal/language/esutil/esutil.go#Signature`; in a call that takes a
   function, an object literal argument longer than 80 characters reads
   `{...}`, and a string or template literal that spans lines reads as its
   quotes around `...`, also in a parameter default) and `Implementation` the

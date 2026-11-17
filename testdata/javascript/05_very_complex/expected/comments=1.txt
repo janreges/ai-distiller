@@ -85,6 +85,6 @@ function* complexIteratorTask()
 const scheduler = new CooperativeScheduler()
 // After some time, we can register another task dynamically.
 // Create memory pool example
-const objectPool = new MemoryPool(())
+const objectPool = new MemoryPool(() => ({ data: null, reset() }))
 // module.exports = { CooperativeScheduler, TaskPrototype, MemoryPool }
 </file>
