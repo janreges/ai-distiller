@@ -91,6 +91,15 @@ func TestValue(t *testing.T) {
 		{"const a = { a: 1, b: \"x\" };", `{ a: 1, b: "x" }`, false},
 		{"const a = [1, 2];", "[1, 2]", false},
 		{"const a = 'short';", "'short'", false},
+		// The cap counts characters, not bytes: 60 characters, 81 bytes.
+		{"const a = \"Příliš žluťoučký kůň úpěl ďábelské ódy, říká se v češtině.\";",
+			"\"Příliš žluťoučký kůň úpěl ďábelské ódy, říká se v češtině.\"", false},
+		{"const a = {\n  msg: \"Příliš žluťoučký kůň úpěl ďábelské ódy, říká se.\",\n};",
+			"{ msg: \"Příliš žluťoučký kůň úpěl ďábelské ódy, říká se.\" }", true},
+		{"const a = new Map<string, \"žluťoučký kůň úpěl ďábelské ódy, říká se v češtině\">(\n  [[1, 2]], // c\n);",
+			"new Map<string, \"žluťoučký kůň úpěl ďábelské ódy, říká se v češtině\">(...)", true},
+		{"const a = '" + strings.Repeat("ž", MaxValueLen-2) + "';", "'" + strings.Repeat("ž", MaxValueLen-2) + "'", false},
+		{"const a = '" + strings.Repeat("ž", MaxValueLen-1) + "';", "...", true},
 		// Over several lines only by layout and short once joined: joined,
 		// the bodies of the functions in it as written.
 		{"const a = {\n  a: 1,\n  b: \"x\",\n};", `{ a: 1, b: "x" }`, true},

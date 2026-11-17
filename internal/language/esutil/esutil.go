@@ -8,15 +8,16 @@ package esutil
 import (
 	"bytes"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/janreges/ai-distiller/internal/ir"
 	sitter "github.com/tree-sitter/go-tree-sitter"
 )
 
-// MaxValueLen is the longest value printed as written: the initializer of a
-// variable or class field, or the expression of `export default` or `export
-// =`, that is not a function (Value). It also caps a joined value and a
-// placeholder (Placeholder).
+// MaxValueLen is the longest value, in characters, printed as written: the
+// initializer of a variable or class field, or the expression of `export
+// default` or `export =`, that is not a function (Value). It also caps a
+// joined value and a placeholder (Placeholder).
 const MaxValueLen = 80
 
 // Initializer returns how the initializer of a variable or class field, or
@@ -58,7 +59,7 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 // is checked for comments and literals.
 func Value(node *sitter.Node, source []byte) (string, bool) {
 	raw := source[node.StartByte():node.EndByte()]
-	if bytes.IndexByte(raw, '\n') < 0 && fitsCap(raw) {
+	if len(raw) <= capBytes && bytes.IndexByte(raw, '\n') < 0 && fitsCap(raw) {
 		return string(raw), false
 	}
 	for _, keepBodies := range []bool{true, false} {
@@ -72,13 +73,18 @@ func Value(node *sitter.Node, source []byte) (string, bool) {
 	return Placeholder(node, source), true
 }
 
-// capBytes is the length in bytes past which a joined value is over the cap
-// for sure, so joining stops there.
-const capBytes = MaxValueLen + 1
+// capBytes is the length in bytes past which a value is over the cap for
+// sure, as a character takes at most 4 bytes in UTF-8; joining stops there.
+const capBytes = 4 * MaxValueLen
 
-// fitsCap reports whether text is at most MaxValueLen long.
+// fitsCap reports whether text is at most MaxValueLen characters long.
 func fitsCap(text []byte) bool {
-	return len(text) <= MaxValueLen
+	return utf8.RuneCount(text) <= MaxValueLen
+}
+
+// width returns the length of s in characters.
+func width(s string) int {
+	return utf8.RuneCountInString(s)
 }
 
 // layoutOnly reports whether every line break in node is layout: node holds
@@ -141,7 +147,7 @@ func overCap(node *sitter.Node, source []byte) bool {
 // that is not empty reads (...). A placeholder longer than MaxValueLen is
 // "..." too.
 func Placeholder(node *sitter.Node, source []byte) string {
-	if p := placeholder(node, source); p != "" && len(p) <= MaxValueLen {
+	if p := placeholder(node, source); p != "" && width(p) <= MaxValueLen {
 		return p
 	}
 	return "..."
@@ -159,7 +165,7 @@ func placeholder(node *sitter.Node, source []byte) string {
 		if args := node.ChildByFieldName("arguments"); args != nil {
 			callee := string(source[node.StartByte():args.StartByte()])
 			argsText, _ := callChain(args, source)
-			if p := callee + argsText; !strings.Contains(callee, "\n") && len(p) <= MaxValueLen {
+			if p := callee + argsText; !strings.Contains(callee, "\n") && width(p) <= MaxValueLen {
 				return p
 			}
 		}
@@ -172,7 +178,7 @@ func placeholder(node *sitter.Node, source []byte) string {
 		}
 		p := Placeholder(inner, source)
 		tail := strings.TrimSpace(string(source[inner.EndByte():node.EndByte()]))
-		if !strings.Contains(tail, "\n") && len(p)+1+len(tail) <= MaxValueLen {
+		if !strings.Contains(tail, "\n") && width(p)+1+width(tail) <= MaxValueLen {
 			return p + " " + tail
 		}
 		return p

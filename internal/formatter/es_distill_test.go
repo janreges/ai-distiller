@@ -428,3 +428,14 @@ func TestESJoinedValueKeepsStatementBoundaries(t *testing.T) {
 		}, distillES(t, name, src, esDefault), name)
 	}
 }
+
+// The 80 cap counts characters, not bytes: a 60-character Czech string of
+// 81 bytes prints as written, not as "...".
+func TestESValueCapCountsCharacters(t *testing.T) {
+	src := "export const msg = \"Příliš žluťoučký kůň úpěl ďábelské ódy, říká se v češtině.\";\n"
+	for _, name := range []string{"u.js", "u.ts"} {
+		assert.Equal(t, []string{
+			"export const msg = \"Příliš žluťoučký kůň úpěl ďábelské ódy, říká se v češtině.\"",
+		}, distillES(t, name, src, esDefault), name)
+	}
+}
