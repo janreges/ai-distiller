@@ -429,6 +429,20 @@ func TestJavaScriptFilterOnlyMarkedImportLines(t *testing.T) {
 	assert.NotContains(t, filtered, "import React from 'react'")
 }
 
+// When every import above a class goes, the blank line that set the class
+// off from them goes too: the file does not open with a blank line. One that
+// stays keeps it.
+func TestJavaScriptFilterTrimsBlankLineAfterHeader(t *testing.T) {
+	code := "<file path=\"a.ts\">\nimport { X } from 'x'\n\nexport class A {\n}\n</file>"
+	filtered, _, err := FilterImportsOf(code, "typescript", 0, Source{Path: "a.ts", ImportLines: map[int]bool{2: true}})
+	require.NoError(t, err)
+	assert.Equal(t, "<file path=\"a.ts\">\nexport class A {\n}\n</file>", filtered)
+	used := "<file path=\"a.ts\">\nimport { X } from 'x'\n\nexport class A extends X {\n}\n</file>"
+	filtered, _, err = FilterImportsOf(used, "typescript", 0, Source{Path: "a.ts", ImportLines: map[int]bool{2: true}})
+	require.NoError(t, err)
+	assert.Equal(t, used, filtered)
+}
+
 func TestSearchForUsage(t *testing.T) {
 	base := NewBaseFilter("test")
 

@@ -118,9 +118,10 @@ func TestTypeScriptFormatter_Comments(t *testing.T) {
 	})
 	t.Run("a doc sits on the declaration it documents", func(t *testing.T) {
 		// Without a comment before it a class or interface opens with a blank
-		// line; a comment ending the previous class body does not count.
+		// line, unless it opens the file; a comment ending the previous class
+		// body does not count.
 		k := &ir.DistilledClass{Name: "K", Children: []ir.DistilledNode{method, line("end")}}
-		assert.Equal(t, "\nclass K {\n    public m(): void\n    // end\n}\n\nclass L {\n}\n/** I doc */\ninterface I {\n}\n",
+		assert.Equal(t, "class K {\n    public m(): void\n    // end\n}\n\nclass L {\n}\n/** I doc */\ninterface I {\n}\n",
 			tsFormatAll(t, k, &ir.DistilledClass{Name: "L"}, doc("I doc"), &ir.DistilledInterface{Name: "I"}))
 	})
 	t.Run("namespace", func(t *testing.T) {
@@ -136,7 +137,7 @@ func TestTypeScriptFormatter_TypeParamsAndGenerators(t *testing.T) {
 	tps := []ir.TypeParam{{Name: "T", Constraints: []ir.TypeRef{{Name: "object"}}, Default: &ir.TypeRef{Name: "{}"}}, {Name: "U"}}
 	assert.Equal(t, "<T extends object = {}, U>", tsTypeParams(tps))
 	assert.Equal(t, "", tsTypeParams(nil))
-	assert.Equal(t, "\nclass K<T extends object = {}, U> {\n}\n", tsFormat(t, &ir.DistilledClass{Name: "K", TypeParams: tps}, 0))
+	assert.Equal(t, "class K<T extends object = {}, U> {\n}\n", tsFormat(t, &ir.DistilledClass{Name: "K", TypeParams: tps}, 0))
 	assert.Equal(t, "type A<T extends object = {}, U> = T\n", tsFormat(t, &ir.DistilledTypeAlias{Name: "A", TypeParams: tps, Type: ir.TypeRef{Name: "T"}}, 0))
 	async := []ir.Modifier{ir.ModifierExport, ir.ModifierAsync}
 	assert.Equal(t, "export async function* gen()\n", tsFormat(t, &ir.DistilledFunction{Name: "*gen", Modifiers: async}, 0))
@@ -169,11 +170,11 @@ func TestTypeScriptFormatter_OptionalReadonlyIndex(t *testing.T) {
 		&ir.DistilledField{Name: "[key: string]", Type: &ir.TypeRef{Name: "unknown"}},
 		&ir.DistilledFunction{Name: "run", Modifiers: []ir.Modifier{opt}, Returns: &ir.TypeRef{Name: "void"}},
 	}}
-	assert.Equal(t, "\ninterface I {\n    property readonly id: string\n    property readonly tags?: string[]\n    property [key: string]: unknown\n    method run?(): void\n}\n", tsFormat(t, intf, 0))
+	assert.Equal(t, "interface I {\n    property readonly id: string\n    property readonly tags?: string[]\n    property [key: string]: unknown\n    method run?(): void\n}\n", tsFormat(t, intf, 0))
 	cls := &ir.DistilledClass{Name: "K", Children: []ir.DistilledNode{
 		&ir.DistilledField{Name: "name", Type: str, Visibility: ir.VisibilityPublic, Modifiers: []ir.Modifier{opt}},
 		&ir.DistilledField{Name: "h", Type: str, Visibility: ir.VisibilityPrivate, Modifiers: []ir.Modifier{ro, opt}},
 		&ir.DistilledFunction{Name: "m", Visibility: ir.VisibilityPublic, Modifiers: []ir.Modifier{opt}},
 	}}
-	assert.Equal(t, "\nclass K {\n    public name?: string\n    private readonly h?: string\n    public m?()\n}\n", tsFormat(t, cls, 0))
+	assert.Equal(t, "class K {\n    public name?: string\n    private readonly h?: string\n    public m?()\n}\n", tsFormat(t, cls, 0))
 }

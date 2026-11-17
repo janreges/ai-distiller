@@ -1,5 +1,4 @@
 <file path="source.ts">
-
 export class UserModel {
     public readonly id: number
     public username: string

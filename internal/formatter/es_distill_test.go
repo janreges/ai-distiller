@@ -177,9 +177,9 @@ func TestESExportValuePlaceholder(t *testing.T) {
 	long := "{\n  alpha: 'aaaaaaaaaaaaaaaaaaaa',\n  beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',\n" +
 		"  gamma: 'cccccccccccccccccccccccccc',\n  delta: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],\n};\n"
 	for _, stmt := range []string{"export =", "export default"} {
-		assert.Equal(t, []string{"", "export interface Keep {", "}", stmt + " {...}"},
+		assert.Equal(t, []string{"export interface Keep {", "}", stmt + " {...}"},
 			distillES(t, "expeq.ts", "export interface Keep {}\n"+stmt+" "+long, esDefault), stmt)
-		assert.Equal(t, []string{"", "export interface Keep {", "}", stmt + " {",
+		assert.Equal(t, []string{"export interface Keep {", "}", stmt + " {",
 			"    alpha: 'aaaaaaaaaaaaaaaaaaaa',",
 			"    beta: 'bbbbbbbbbbbbbbbbbbbbbbbbbb',",
 			"    gamma: 'cccccccccccccccccccccccccc',",
@@ -187,7 +187,7 @@ func TestESExportValuePlaceholder(t *testing.T) {
 			"}"},
 			distillES(t, "expeq.ts", "export interface Keep {}\n"+stmt+" "+long, esImpl), stmt)
 	}
-	assert.Equal(t, []string{"", "export interface Keep {", "}", "export = { a: 1 }"},
+	assert.Equal(t, []string{"export interface Keep {", "}", "export = { a: 1 }"},
 		distillES(t, "expeq.ts", "export interface Keep {}\nexport = { a: 1 };\n", esDefault))
 	assert.Equal(t, []string{"export default defineConfig({ plugins: [react()] })"},
 		distillES(t, "vite.config.js", "export default defineConfig({\n  plugins: [react()],\n});\n", esDefault))
@@ -247,7 +247,7 @@ func TestESExpandMatchesAccessorsAndGenerators(t *testing.T) {
 	ts := "export class Box {\n  get size(): number { return 1; }\n  set size(v: number) { this.v = v; }\n" +
 		"  *items(): Generator<number> { yield 1; }\n  load(): void { console.log(1); }\n}\n" +
 		"export function* gen(): Generator<number> { yield 2; }\n"
-	assert.Equal(t, []string{"", "export class Box {",
+	assert.Equal(t, []string{"export class Box {",
 		"    public get size(): number { return 1; }",
 		"    public set size(v: number) { this.v = v; }",
 		"    public *items(): Generator<number> { yield 1; }",
@@ -257,7 +257,7 @@ func TestESExpandMatchesAccessorsAndGenerators(t *testing.T) {
 		distillES(t, "acc.ts", ts, expand("size", "items", "gen")))
 
 	js := "export class Box {\n  get size() { return 1; }\n  *items() { yield 1; }\n}\nexport function* gen() { yield 2; }\n"
-	assert.Equal(t, []string{"", "export class Box {",
+	assert.Equal(t, []string{"export class Box {",
 		"    get size() { return 1; }",
 		"    *items() { yield 1; }",
 		"}",
@@ -350,14 +350,14 @@ func TestESClassFieldValues(t *testing.T) {
 		"  h = (e) => {\n    return e;\n  };\n  d = debounce((e) => {\n    go(e);\n  }, 300);\n  short = { a: 1 };\n"
 	src := "export class A {\n" + body + "}\n"
 	for name, prefix := range map[string]string{"fields.ts": "public ", "fields.js": ""} {
-		assert.Equal(t, []string{"", "export class A {",
+		assert.Equal(t, []string{"export class A {",
 			"    " + prefix + "static cfg = { a: 1, b: 2 }",
 			"    " + prefix + "list = [...]",
 			"    " + prefix + "h = (e)",
 			"    " + prefix + "d = debounce((e), 300)",
 			"    " + prefix + "short = { a: 1 }",
 			"}"}, distillES(t, name, src, esDefault), name)
-		assert.Equal(t, []string{"", "export class A {",
+		assert.Equal(t, []string{"export class A {",
 			"    " + prefix + "static cfg = {",
 			"        a: 1,",
 			"        b: 2,",
@@ -378,14 +378,14 @@ func TestESClassFieldValues(t *testing.T) {
 	// A chain's last line closes a line of the chain, not the first line:
 	// it stays indented with the chain.
 	chain := "export class B {\n  schema = z\n    .object({ a: z.string() })\n    .and(\n      z.object({ b: z.number(), c: z.boolean(), d: z.string().min(1, 'Required') }),\n    );\n}\n"
-	assert.Equal(t, []string{"", "export class B {",
+	assert.Equal(t, []string{"export class B {",
 		"    public schema = z",
 		"        .object({ a: z.string() })",
 		"        .and(",
 		"          z.object({ b: z.number(), c: z.boolean(), d: z.string().min(1, 'Required') }),",
 		"        )",
 		"}"}, distillES(t, "chain.ts", chain, esImpl))
-	assert.Equal(t, []string{"", "export class B {", "    public schema = z.object(...).and(...)", "}"},
+	assert.Equal(t, []string{"export class B {", "    public schema = z.object(...).and(...)", "}"},
 		distillES(t, "chain.ts", chain, esDefault))
 }
 
@@ -445,9 +445,9 @@ func TestESValueCapCountsCharacters(t *testing.T) {
 // not its initializer.
 func TestESClassFieldNameAsWritten(t *testing.T) {
 	src := "class Q {\n  'quoted-key' = 4;\n  [computed] = 5;\n  123 = 6;\n  @observable obs = 3;\n}\n"
-	assert.Equal(t, []string{"", "class Q {", "    'quoted-key' = 4", "    [computed] = 5", "    123 = 6", "    obs = 3", "}"},
+	assert.Equal(t, []string{"class Q {", "    'quoted-key' = 4", "    [computed] = 5", "    123 = 6", "    obs = 3", "}"},
 		distillES(t, "f3.js", src, esAll))
-	assert.Equal(t, []string{"", "class Q {", "    public 'quoted-key' = 4", "    public [computed] = 5", "    public 123 = 6", "    public obs = 3", "}"},
+	assert.Equal(t, []string{"class Q {", "    public 'quoted-key' = 4", "    public [computed] = 5", "    public 123 = 6", "    public obs = 3", "}"},
 		distillES(t, "f3.ts", src, esAll))
 }
 
@@ -539,4 +539,15 @@ func TestESJoinedFunctionValuesKeepTheirArrow(t *testing.T) {
 			"export const decorators = [(Story) => (<Router><Story /></Router>)]",
 		}, distillES(t, name, src, esDefault), name)
 	}
+}
+
+// A class or interface that opens the file prints no blank line above it,
+// also when every import above it is filtered out; one further down is set
+// off by a blank line, unless its doc comment is above it.
+func TestESFileDoesNotOpenWithABlankLine(t *testing.T) {
+	src := "import { X } from 'x'\nexport class A {\n}\nexport const b = 1\nexport class C {\n}\n/** D doc */\nexport class D {\n}\n"
+	want := []string{"export class A {", "}", "export const b = 1", "", "export class C {", "}", "/** D doc */", "export class D {", "}"}
+	assert.Equal(t, want, distillES(t, "blank.js", src, esDefault))
+	assert.Equal(t, want, distillES(t, "blank.ts", src, esDefault))
+	assert.Equal(t, []string{"export interface I {", "}"}, distillES(t, "i.ts", "export interface I {}\n", esDefault))
 }

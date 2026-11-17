@@ -1,5 +1,4 @@
 <file path="source.ts">
-
 export interface INotifiable<P> {
     method handleNotification(payload: P): void
 }

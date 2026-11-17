@@ -16,6 +16,10 @@ type JavaScriptFormatter struct {
 	// then omits its leading blank line, so its doc comment stays directly
 	// above it.
 	afterComment bool
+	// begun is set once a node of the file is formatted; first is set while
+	// the file's first node is. A class that opens the file omits its
+	// leading blank line: there is nothing above it to set it off.
+	begun, first bool
 }
 
 // NewJavaScriptFormatter creates a new JavaScript formatter
@@ -28,11 +32,14 @@ func NewJavaScriptFormatter() *JavaScriptFormatter {
 // Reset clears the per-file state.
 func (f *JavaScriptFormatter) Reset() {
 	f.afterComment = false
+	f.begun, f.first = false, false
 }
 
 // FormatNode formats a JavaScript node
 func (f *JavaScriptFormatter) FormatNode(w io.Writer, node ir.DistilledNode, indent int) error {
+	f.first, f.begun = !f.begun, true
 	err := f.formatNode(w, node, indent)
+	f.first = false
 	_, f.afterComment = node.(*ir.DistilledComment)
 	return err
 }
@@ -73,8 +80,9 @@ func (f *JavaScriptFormatter) formatClass(w io.Writer, class *ir.DistilledClass,
 	// Private fields use # prefix which is handled at field level
 
 	// Format class declaration. It opens with a blank line unless a comment
-	// was just written: that comment documents the class.
-	if !f.afterComment {
+	// was just written (that comment documents the class) or it opens the
+	// file.
+	if !f.afterComment && !f.first {
 		fmt.Fprintln(w)
 	}
 	fmt.Fprintf(w, "%s%sclass", indentStr, esExportPrefix(class.Modifiers))

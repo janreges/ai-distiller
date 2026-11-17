@@ -120,8 +120,8 @@ func TestTypeScriptFormatter_ExportDefault(t *testing.T) {
 	exportDefault := []ir.Modifier{ir.ModifierExport, ir.ModifierDefault}
 	assert.Equal(t, "export default function main(): void\n",
 		tsFormat(t, &ir.DistilledFunction{Name: "main", Modifiers: exportDefault, Returns: &ir.TypeRef{Name: "void"}}, 0))
-	assert.Equal(t, "\nexport default class {\n}\n", tsFormat(t, &ir.DistilledClass{Modifiers: exportDefault}, 0))
-	assert.Equal(t, "\nexport default interface I {\n}\n", tsFormat(t, &ir.DistilledInterface{Name: "I", Modifiers: exportDefault}, 0))
+	assert.Equal(t, "export default class {\n}\n", tsFormat(t, &ir.DistilledClass{Modifiers: exportDefault}, 0))
+	assert.Equal(t, "export default interface I {\n}\n", tsFormat(t, &ir.DistilledInterface{Name: "I", Modifiers: exportDefault}, 0))
 }
 
 // The TypeScript and JavaScript formatters print an import the same way.

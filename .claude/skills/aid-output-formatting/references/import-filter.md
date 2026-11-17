@@ -101,6 +101,9 @@ JavaScript and TypeScript search on their own too
   skipped.
 
 The removed lines are cut out of the text; nothing else changes, except in
+JavaScript and TypeScript, where a blank line left directly below the
+`<file>` line goes (a class there was set off from the removed imports;
+`internal/importfilter/javascript_filter.go#jsTrimBlankAfterHeader`), and in
 Go: a removed import takes the `//` comment lines directly above it (the
 comment at the end of its line goes with the line), and a block none of
 whose imports is kept goes whole, `import (`, `)`, the comments in it, the

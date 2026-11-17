@@ -78,10 +78,27 @@ func (f *JavaScriptFilter) filterSource(code string, src Source, debugLevel int)
 	for i := len(linesToRemove) - 1; i >= 0; i-- {
 		result = f.RemoveLines(result, linesToRemove[i].start, linesToRemove[i].end)
 	}
+	if len(linesToRemove) > 0 {
+		result = jsTrimBlankAfterHeader(result)
+	}
 
 	f.LogDebug(debugLevel, 3, "Removed %d unused imports", len(removedImports))
 
 	return result, removedImports, nil
+}
+
+// jsTrimBlankAfterHeader removes the blank lines directly below the
+// `<file path="...">` line: the blank line that set a class off from the
+// imports above it is left there when every one of them goes.
+func jsTrimBlankAfterHeader(code string) string {
+	header, rest, ok := strings.Cut(code, "\n")
+	if !ok || !strings.HasPrefix(header, "<file path=") {
+		return code
+	}
+	for strings.HasPrefix(rest, "\n") {
+		rest = rest[1:]
+	}
+	return header + "\n" + rest
 }
 
 // jsImportUsed reports whether imp stays: a side-effect import, an import

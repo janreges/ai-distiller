@@ -17,6 +17,10 @@ type TypeScriptFormatter struct {
 	// or interface then omits its leading blank line, so its doc comment stays
 	// directly above it.
 	afterComment bool
+	// begun is set once a node of the file is formatted; first is set while
+	// the file's first node is. A class or interface that opens the file
+	// omits its leading blank line: there is nothing above it to set it off.
+	begun, first bool
 }
 
 // NewTypeScriptFormatter creates a new TypeScript formatter
@@ -27,11 +31,14 @@ func NewTypeScriptFormatter() *TypeScriptFormatter {
 // Reset clears the per-file state.
 func (f *TypeScriptFormatter) Reset() {
 	f.afterComment = false
+	f.begun, f.first = false, false
 }
 
 // FormatNode formats a TypeScript node
 func (f *TypeScriptFormatter) FormatNode(w io.Writer, node ir.DistilledNode, indent int) error {
+	f.first, f.begun = !f.begun, true
 	err := f.formatNode(w, node, indent)
+	f.first = false
 	_, f.afterComment = node.(*ir.DistilledComment)
 	return err
 }
@@ -170,9 +177,10 @@ func (f *TypeScriptFormatter) formatClass(w io.Writer, class *ir.DistilledClass,
 }
 
 // writeBlankLine writes the blank line that opens a class or interface,
-// unless a comment was just written: that comment documents the declaration.
+// unless a comment was just written (that comment documents the
+// declaration) or the declaration opens the file.
 func (f *TypeScriptFormatter) writeBlankLine(w io.Writer) {
-	if !f.afterComment {
+	if !f.afterComment && !f.first {
 		fmt.Fprintln(w)
 	}
 }
