@@ -151,4 +151,18 @@ func TestSeveralPathsDependencyAware(t *testing.T) {
 	_, stderr, code = aidRun(t, depAwareDir(t), nil, "js/index.js", "python/app/services/templates.py", "--dependency-aware", "--stdout", "--summary-type=off")
 	require.Equal(t, 0, code, stderr)
 	assert.Equal(t, noImportsNote+" of the 2 paths: none resolved to another project file aid can distill\n", stderr)
+
+	// Paths in two repositories that both import a file outside either:
+	// the note names it once.
+	tmp = t.TempDir()
+	writeProject(t, tmp, map[string]string{
+		"r1/.git/HEAD": "ref: refs/heads/main\n",
+		"r1/a.ts":      "import { x } from \"../shared/x\";\nexport const a = x;\n",
+		"r2/.git/HEAD": "ref: refs/heads/main\n",
+		"r2/b.ts":      "import { x } from \"../shared/x\";\nexport const b = x;\n",
+		"shared/x.ts":  "export const x = 1;\n",
+	})
+	_, stderr, code = aidRun(t, tmp, nil, "r1/a.ts", "r2/b.ts", "--dependency-aware", "--stdout", "--summary-type=off")
+	require.Equal(t, 0, code, stderr)
+	assert.Equal(t, noImportsNote+" of the 2 paths: none resolved to another project file aid can distill; skipped shared/x.ts (outside the repository)\n", stderr)
 }

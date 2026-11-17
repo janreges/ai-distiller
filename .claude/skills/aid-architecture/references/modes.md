@@ -238,7 +238,10 @@ rules to a followed file: every `.aidignore` from the boundary down to the
 file's directory, the default-ignored directories (`isDefaultIgnoredDir`) and
 `.aid`, and `--include`/`--exclude` (`matchPatterns`) on the path below the
 deepest directory that holds both the input and the file. `-v` logs each
-skipped import; `followImports` returns them as `SkippedImport`s, and the `Note:`
+skipped import; `followImports` returns the ones no scope followed as
+`SkippedImport`s, each once with the first scope's reason
+(`internal/processor/dependency.go#unread`; two inputs in two repositories
+that import the same file outside both list it once), and the `Note:`
 line names the first three with their reason, then `and N more`
 (`DependencyStats.Skipped`). It gives no advice to pass `-v`, which an MCP
 client cannot do.

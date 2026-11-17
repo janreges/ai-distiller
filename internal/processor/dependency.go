@@ -28,7 +28,7 @@ type DependencyStats struct {
 	Depth    int             // the deepest import level a followed file came from (0 when none)
 	Outside  int             // imported files not read because they lie outside the boundary
 	Excluded int             // imported files left out by --include, --exclude, .aidignore or a default-ignored directory
-	Skipped  []SkippedImport // the Outside and Excluded imports, in the order they were found
+	Skipped  []SkippedImport // the Outside and Excluded imports, each once, in the order they were found
 }
 
 // SkippedImport is an imported file (or Go package directory) that
@@ -223,9 +223,10 @@ type followedImport struct {
 // returned, and of those only the ones inside the boundary of the importing
 // file's scope (symlinks resolved) that its selection rules keep; a followed
 // file is followed further with the analyzer of the file it was first
-// imported by. skipped lists the others (and Go package directories outside
-// the boundary), each once per scope, which are neither read nor followed
-// further from that scope. -v logs each of them.
+// imported by. A file one scope skipped is neither read nor followed further
+// from that scope; another scope may still follow it. skipped lists the
+// files (and Go package directories outside the boundary) that no scope
+// followed, each once (unread). -v logs every skip.
 func followImports(starts []followStart, maxDepth int) (followed []followedImport, skipped []SkippedImport) {
 	seen := make(map[string]bool, len(starts))
 	for _, s := range starts {
@@ -292,7 +293,26 @@ func followImports(starts []followStart, maxDepth int) (followed []followedImpor
 		}
 		frontier = next
 	}
-	return followed, skipped
+	return followed, unread(skipped, followed)
+}
+
+// unread returns the skipped imports that no scope followed, each once with
+// the reason of the first scope that skipped it: inputs in two repositories
+// that import the same file outside both skip it twice, and an import one
+// input's scope skipped but another's followed was read.
+func unread(skipped []SkippedImport, followed []followedImport) []SkippedImport {
+	done := make(map[string]bool, len(followed)+len(skipped))
+	for _, f := range followed {
+		done[f.path] = true
+	}
+	var out []SkippedImport
+	for _, s := range skipped {
+		if !done[s.Path] {
+			done[s.Path] = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Imports returns the files that filePath imports and that resolve to an
