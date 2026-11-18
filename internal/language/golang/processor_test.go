@@ -176,6 +176,25 @@ func TestProcessWithOptions_ConstRepeatsHiddenSpec(t *testing.T) {
 	// Without iota a hidden spec without values changes no value
 	assert.Equal(t, map[string]string{"Seven": "= 7", "AlsoSeven": ""},
 		consts("package k\n\nconst (\n\tSeven = 7\n\tseven\n\tAlsoSeven\n)\n"))
+
+	// The final review's input (go1/consts.go, groups eight and nine): only
+	// the predeclared iota counts, not a name selected from a package or
+	// one in a string, so the hidden value is copied
+	assert.Equal(t, map[string]string{"X": "= pkg.iota"},
+		consts("package k\n\nconst (\n\tx = pkg.iota\n\tX\n)\n"))
+	assert.Equal(t, map[string]string{"Name": `= "iota"`},
+		consts("package k\n\nconst (\n\tname = \"iota\"\n\tName\n)\n"))
+	assert.Equal(t, map[string]string{"Y": "repeats"},
+		consts("package k\n\nconst (\n\ty = pkg. /* sel */ iota + iota\n\tY\n)\n"))
+}
+
+func TestUsesIota(t *testing.T) {
+	assert.True(t, usesIota([]string{"iota"}))
+	assert.True(t, usesIota([]string{`"x"`, "1 << (10 * iota)"}))
+	assert.True(t, usesIota([]string{"pkg.iota + iota"}))
+	assert.False(t, usesIota([]string{"pkg.iota"}))
+	assert.False(t, usesIota([]string{"pkg . iota", "v.iota"}))
+	assert.False(t, usesIota([]string{`"iota"`, "iotas", "// iota"}))
 }
 
 func TestProcessWithOptions_GroupOpeningComment(t *testing.T) {

@@ -351,20 +351,24 @@ func specValues(spec []*ir.DistilledField) []string {
 	return nil
 }
 
-// usesIota reports whether one of the expressions uses iota.
+// usesIota reports whether one of the expressions uses the predeclared
+// iota: an identifier iota that is not the name selected from a package or
+// a value (pkg.iota).
 func usesIota(values []string) bool {
 	for _, value := range values {
 		fset := token.NewFileSet()
 		var s scanner.Scanner
 		s.Init(fset.AddFile("", fset.Base(), len(value)), []byte(value), nil, 0)
+		prev := token.ILLEGAL
 		for {
 			_, tok, lit := s.Scan()
 			if tok == token.EOF {
 				break
 			}
-			if tok == token.IDENT && lit == "iota" {
+			if tok == token.IDENT && lit == "iota" && prev != token.PERIOD {
 				return true
 			}
+			prev = tok
 		}
 	}
 	return false
