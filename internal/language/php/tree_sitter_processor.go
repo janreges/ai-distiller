@@ -416,9 +416,10 @@ func closingAngle(s string, open int) int {
 }
 
 // arrayElementType returns the element type t as it is written before a `[]`
-// suffix: a union or an intersection outside brackets and quotes, or a
-// nullable type, is put in parentheses, because `string|int[]` reads as
-// `string|(int[])` and `?Foo[]` as `?(Foo[])`.
+// suffix: a union or an intersection outside brackets and quotes, a nullable
+// type, or a callable with a return type is put in parentheses, because
+// `string|int[]` reads as `string|(int[])`, `?Foo[]` as `?(Foo[])` and
+// `callable(): int[]` as a callable that returns `int[]`.
 func arrayElementType(t string) string {
 	if strings.HasPrefix(t, "?") {
 		return "(" + t + ")"
@@ -436,6 +437,14 @@ func arrayElementType(t string) string {
 			depth--
 		case '|', '&':
 			if depth == 0 {
+				return "(" + t + ")"
+			}
+		case ':':
+			// the return type of `callable(): int`, `\Closure(int): T`;
+			// not the `::` of `Foo::BAR`
+			if strings.HasPrefix(t[i:], "::") {
+				i++
+			} else if depth == 0 {
 				return "(" + t + ")"
 			}
 		}

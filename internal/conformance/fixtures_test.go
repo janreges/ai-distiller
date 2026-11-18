@@ -565,6 +565,10 @@ var fixtures = []fixture{
 		// never `string|int[]`.
 		check{Cap: "phpdoc-array-of-union", Contains: []string{
 			"    public (string|int)[] $confMixedKeys;\n"}},
+		// An array of callables with a return type keeps the callable
+		// together: `(callable(): int)[]`, never `callable(): int[]`.
+		check{Cap: "phpdoc-array-of-callable", Contains: []string{
+			"    public (callable(): int)[] $confHandlers;\n"}},
 		// A private constructor without parameters prints with --private=1
 		// (the class is not instantiable from outside); a public one never.
 		check{Cap: "private-empty-constructor", Flags: []string{"--private=1"}, Contains: []string{

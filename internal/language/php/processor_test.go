@@ -907,6 +907,35 @@ class Docs {
 	}
 }
 
+// An array of callables with a return type prints with the element type in
+// parentheses: `callable(): int[]` would read as "a callable that returns an
+// array of int".
+func TestPHP_DocblockArrayOfCallableIsGrouped(t *testing.T) {
+	src := `<?php
+class H {
+    /** @var list<callable(): int> The handlers */
+    public $handlers;
+
+    /**
+     * @param array<\Closure(int): string> $formatters The formatters
+     * @return list<callable(int)>
+     */
+    public function format(array $formatters) {}
+
+    /** @return list<self::LEVEL_*> */
+    public function levels() {}
+}
+`
+	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
+	for _, want := range []string{
+		"    public (callable(): int)[] $handlers;\n",
+		"    public format((\\Closure(int): string)[] $formatters): callable(int)[]\n",
+		"    public levels(): self::LEVEL_*[]\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+}
+
 // An array of a union, an intersection or a nullable type prints with the
 // element type in parentheses: `string|int[]` would read as "a string or an
 // array of int".

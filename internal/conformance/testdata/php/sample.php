@@ -66,6 +66,9 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
     /** @var list<string|int> Conf keys of either kind */
     public $confMixedKeys;
 
+    /** @var list<callable(): int> Conf handlers */
+    public $confHandlers;
+
     /**
      * @param array<string, int> $confMap The conf map
      * @return string The conf description

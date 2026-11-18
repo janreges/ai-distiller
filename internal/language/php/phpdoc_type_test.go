@@ -71,6 +71,15 @@ func TestNormalizeArrayType(t *testing.T) {
 		{"array<string, int|null>", "array<string, int|null>"},
 		{"array<int>|list<string>", "array<int>|list<string>"},
 		{"Collection<int|string>", "Collection<int|string>"},
+		{"list<callable(): int>", "(callable(): int)[]"},
+		{"array<\\Closure(int): string>", "(\\Closure(int): string)[]"},
+		{"list<callable(int) : void>", "(callable(int) : void)[]"},
+		{"list<Closure(): array{a: int}>", "(Closure(): array{a: int})[]"},
+		{"list<callable(int)>", "callable(int)[]"},
+		{"list<array<callable(): int>>", "array<callable(): int>[]"},
+		{"list<self::FOO_*>", "self::FOO_*[]"},
+		{"list<\\Psr\\Log\\LogLevel::*>", "\\Psr\\Log\\LogLevel::*[]"},
+		{"list<'a:b'>", "'a:b'[]"},
 	} {
 		assert.Equal(t, tc.want, p.normalizeArrayType(tc.in), tc.in)
 	}

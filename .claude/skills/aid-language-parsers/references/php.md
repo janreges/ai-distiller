@@ -30,8 +30,9 @@
   otherwise it is the description and the property gets no type.
   `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.normalizeArrayType`
   prints a whole `array<T>` or `list<T>` as `T[]`, putting a union,
-  intersection or nullable `T` in parentheses (`(string|int)[]`,
-  `(?Foo)[]`); an associative `array<K, V>` stays as written.
+  intersection, nullable or callable-with-return-type `T` in parentheses
+  (`(string|int)[]`, `(?Foo)[]`, `(callable(): int)[]`); an associative
+  `array<K, V>` stays as written.
 - Dispatch: `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processNode`
   handles the declaration node types and recurses into any other type. An
   `attribute_list` (`#[...]`) is held and attached to the next declaration as
