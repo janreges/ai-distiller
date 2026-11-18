@@ -160,6 +160,10 @@ const app = express()
 		{"import equals require", "import F = require('f')", "function f(x: F)"},
 		{"import alias", "import G = ns.Inner.H", "function f(x: G)"},
 		{"import alias, unused", "import G = ns.Inner.H", ""},
+		{"require", "const fs = require('fs')", "function f(x = fs)"},
+		{"require, unused", "const fs = require('fs')", ""},
+		{"require with a type", "const x: Foo = require('m')", "function f(a = x)"},
+		{"require with a type, unused", "const x: Foo = require('m')", ""},
 	}
 	for _, form := range forms {
 		// B, the original name of the alias C, occurs in every file.
@@ -207,6 +211,68 @@ const app = express()
 				}
 			}
 		})
+	}
+}
+
+// A destructured require stays when the printed text uses a name its
+// pattern binds, as esutil.BoundNames reads it (review M2: a default value,
+// a rest element, a nested or an array pattern lost the line); a pattern the
+// filter cannot read stays.
+func TestJavaScriptFilterDestructuredRequire(t *testing.T) {
+	filter := NewJavaScriptFilter()
+	for _, tc := range []struct {
+		line, uses string
+		removed    bool
+	}{
+		{"const { readFile = null, ...fsRest } = require('fs')", "function f(x = readFile)", false},
+		{"const { readFile = null, ...fsRest } = require('fs')", "function f(x = fsRest)", false},
+		{"const { readFile = null, ...fsRest } = require('fs')", "function f(x = other)", true},
+		{"const { join: joinPath, sep } = require('path')", "function f(x = joinPath)", false},
+		{"const { join: joinPath } = require('path')", "function join()", true},
+		{"const { a: { deep } } = require('deep')", "function f(x = deep)", false},
+		{"const { a: { deep } } = require('deep')", "function a()", true},
+		{"const [first] = require('arr')", "function f(x = first)", false},
+		{"const [, second, ...others] = require('arr')", "function f(x = others)", false},
+		{"const [, second, ...others] = require('arr')", "function f(x = other)", true},
+		{"const { 'quoted-key': q, [k]: c, 0: z } = require('m')", "function f(x = c)", false},
+		{"const { a = { b: [1, 2] }, s = 'x,}' } = require('m')", "function f(x = s)", false},
+		{"const { a }: Mod = require('m')", "function f(x = a)", false},
+		// Not readable: stays.
+		{"const { a = new Map<string, number>() } = require('m')", "function f()", false},
+		{"const {} = require('m')", "function f()", false},
+	} {
+		code := "<file path=\"x.js\">\n" + tc.line + "\n" + tc.uses + "\n</file>"
+		_, removed, err := filter.FilterUnusedImports(code, 0)
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", tc.line, err)
+		}
+		if got := len(removed) == 1; got != tc.removed {
+			t.Errorf("%q with %q: removed=%v, want %v", tc.line, tc.uses, got, tc.removed)
+		}
+	}
+}
+
+func TestJSBoundNames(t *testing.T) {
+	for target, want := range map[string]string{
+		"fs":                                    "fs",
+		"x: Foo":                                "x",
+		"x: Record<string, { a: number }>":      "x",
+		"{ a, b: c, d = null, ...rest }":        "a c d rest",
+		"{ a: { deep }, e: [first, , second] }": "deep first second",
+		"[first, ...others]":                    "first others",
+		"[, , third = () => 1]":                 "third",
+		"{ $el, _x, café }":                     "$el _x café",
+		"{ a }: Foo":                            "a",
+	} {
+		names, ok := jsBoundNames(target)
+		if !ok || strings.Join(names, " ") != want {
+			t.Errorf("jsBoundNames(%q) = %v, %v; want %q", target, names, ok, want)
+		}
+	}
+	for _, target := range []string{"", "{}", "[]", "{ a", "{ a = }", "{ 'k' }", "[a b]", "{ a } b", "1x"} {
+		if names, ok := jsBoundNames(target); ok {
+			t.Errorf("jsBoundNames(%q) = %v, want not readable", target, names)
+		}
 	}
 }
 

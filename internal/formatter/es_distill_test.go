@@ -697,6 +697,26 @@ func TestESObjectShape(t *testing.T) {
 	assert.Contains(t, out["xml"], `schemaType: &#34;z.object&#34; as const`)
 }
 
+// A destructured require stays when the printed text uses a name its
+// pattern binds (review M2), as does a require with a type; one whose names
+// are unused goes.
+func TestESDestructuredRequireStays(t *testing.T) {
+	src := "const {\n  readFile = null,\n  ...fsRest\n} = require('fs');\nconst { join: joinPath, sep } = require('path');\n" +
+		"const { a: { deep } } = require('deep');\nconst [first] = require('arr');\nconst { gone } = require('gone');\n" +
+		"export function use(x = readFile, y = fsRest, z = joinPath, w = deep, v = first) {}\n"
+	want := []string{
+		"const { readFile = null, ...fsRest } = require('fs')",
+		"const { join: joinPath, sep } = require('path')",
+		"const { a: { deep } } = require('deep')",
+		"const [first] = require('arr')",
+		"export function use(x = readFile, y = fsRest, z = joinPath, w = deep, v = first)",
+	}
+	assert.Equal(t, want, distillES(t, "i3.js", src, esDefault))
+	assert.Equal(t, want, distillES(t, "i3.ts", src, esAll))
+	assert.Equal(t, []string{"const x: Foo = require('m')", "export function f(a = x)"},
+		distillES(t, "rq2.ts", "const x: Foo = require('m');\nconst y: Bar = require('n');\nexport function f(a = x) {}\n", esAll))
+}
+
 // A class or interface that opens the file prints no blank line above it,
 // also when every import above it is filtered out; one further down is set
 // off by a blank line, unless its doc comment is above it.

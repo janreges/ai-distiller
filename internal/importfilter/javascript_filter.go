@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // JavaScriptFilter handles import filtering for JavaScript and TypeScript code
@@ -329,15 +331,13 @@ func (f *JavaScriptFilter) parseImports(code string, only map[int]bool, debugLev
 				Aliases:   make(map[string]string),
 			}
 
-			// Parse the variable declaration
-			varDecl := matches[1]
-			if strings.Contains(varDecl, "{") {
-				// Destructured require
-				f.parseDestructuredRequire(varDecl, &imp)
-			} else {
-				// Simple require
-				varName := strings.TrimSpace(varDecl)
-				imp.Aliases["default"] = varName
+			// The names the declaration binds; without them the import
+			// has no recognised name and stays.
+			if names, ok := jsBoundNames(matches[1]); ok {
+				for _, name := range names {
+					imp.ImportedNames = append(imp.ImportedNames, name)
+					imp.Aliases[name] = ""
+				}
 			}
 
 			imports = append(imports, imp)
@@ -426,36 +426,227 @@ func (f *JavaScriptFilter) parseImportSpecifier(spec string, imp *ImportStatemen
 	}
 }
 
-// parseDestructuredRequire parses destructured CommonJS require
-func (f *JavaScriptFilter) parseDestructuredRequire(varDecl string, imp *ImportStatement) {
-	// Remove braces
-	varDecl = strings.TrimPrefix(varDecl, "{")
-	varDecl = strings.TrimSuffix(varDecl, "}")
+// jsBoundNames returns the names that the target of a declaration binds,
+// as a line of the distilled text prints it before `= require(...)`, the
+// same names as esutil.BoundNames: a name, also with a type (`x: Foo`), or
+// an object or array pattern, nested, also with a type after it:
+//
+//	fs                                     fs
+//	x: Foo                                 x
+//	{ a, b: c, d = null, ...rest }         a, c, d, rest
+//	{ a: { deep }, e: [first, , second] }  deep, first, second
+//	[first, ...others]                     first, others
+//
+// It returns false when it cannot read target: the caller then keeps the
+// line.
+func jsBoundNames(target string) ([]string, bool) {
+	p := &jsPattern{s: target}
+	if !p.binding() {
+		return nil, false
+	}
+	p.space()
+	if p.i < len(p.s) && p.s[p.i] != ':' { // anything but a type after it
+		return nil, false
+	}
+	return p.names, len(p.names) > 0
+}
 
-	// Split by comma
-	parts := strings.Split(varDecl, ",")
+// jsPattern reads a binding target (jsBoundNames).
+type jsPattern struct {
+	s     string
+	i     int
+	names []string
+}
 
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
+func (p *jsPattern) space() {
+	for p.i < len(p.s) && (p.s[p.i] == ' ' || p.s[p.i] == '\t') {
+		p.i++
+	}
+}
+
+// eat consumes tok, after any space, and reports whether it was there.
+func (p *jsPattern) eat(tok string) bool {
+	p.space()
+	if strings.HasPrefix(p.s[p.i:], tok) {
+		p.i += len(tok)
+		return true
+	}
+	return false
+}
+
+// name consumes an identifier and returns it, or "" when none starts here.
+func (p *jsPattern) name() string {
+	p.space()
+	start := p.i
+	for p.i < len(p.s) {
+		r, size := utf8.DecodeRuneInString(p.s[p.i:])
+		if r != '_' && r != '$' && !unicode.IsLetter(r) && (p.i == start || !unicode.IsDigit(r)) {
+			break
 		}
+		p.i += size
+	}
+	return p.s[start:p.i]
+}
 
-		// Check for alias (property: alias)
-		if strings.Contains(part, ":") {
-			colonParts := strings.Split(part, ":")
-			if len(colonParts) == 2 {
-				name := strings.TrimSpace(colonParts[0])
-				alias := strings.TrimSpace(colonParts[1])
-				imp.ImportedNames = append(imp.ImportedNames, name)
-				imp.Aliases[name] = alias
+// binding reads a name or a pattern and records the names it binds.
+func (p *jsPattern) binding() bool {
+	switch {
+	case p.eat("{"):
+		return p.object()
+	case p.eat("["):
+		return p.array()
+	}
+	name := p.name()
+	if name == "" {
+		return false
+	}
+	p.names = append(p.names, name)
+	return true
+}
+
+// object reads the members of an object pattern after its `{`: `a`,
+// `a = 1`, `key: target`, `'key': target`, `[k]: target`, `...rest`.
+func (p *jsPattern) object() bool {
+	for !p.eat("}") {
+		switch {
+		case p.eat("..."):
+			if !p.binding() {
+				return false
 			}
-		} else {
-			// No alias
-			imp.ImportedNames = append(imp.ImportedNames, part)
-			imp.Aliases[part] = "" // No alias
+		default:
+			key := p.name()
+			if key == "" && !p.skipKey() {
+				return false
+			}
+			if p.eat(":") {
+				if !p.binding() {
+					return false
+				}
+			} else if key != "" {
+				p.names = append(p.names, key) // shorthand
+			} else {
+				return false
+			}
+			if p.eat("=") && !p.skipValue() {
+				return false
+			}
+		}
+		if !p.eat(",") {
+			return p.eat("}")
 		}
 	}
+	return true
+}
+
+// array reads the elements of an array pattern after its `[`, holes too.
+func (p *jsPattern) array() bool {
+	for !p.eat("]") {
+		if p.eat(",") {
+			continue // a hole
+		}
+		if p.eat("...") {
+			if !p.binding() {
+				return false
+			}
+		} else if !p.binding() {
+			return false
+		}
+		if p.eat("=") && !p.skipValue() {
+			return false
+		}
+		if !p.eat(",") {
+			return p.eat("]")
+		}
+	}
+	return true
+}
+
+// skipKey consumes a quoted, numeric or computed key of an object pattern.
+func (p *jsPattern) skipKey() bool {
+	p.space()
+	if p.i >= len(p.s) {
+		return false
+	}
+	switch c := p.s[p.i]; {
+	case c == '\'' || c == '"':
+		return p.skipQuoted(c)
+	case c == '[':
+		return p.skipBalanced()
+	case c >= '0' && c <= '9':
+		for p.i < len(p.s) && (p.s[p.i] == '.' || p.s[p.i] == '_' || unicode.IsLetter(rune(p.s[p.i])) || unicode.IsDigit(rune(p.s[p.i]))) {
+			p.i++
+		}
+		return true
+	}
+	return false
+}
+
+// skipQuoted consumes a string in quote, from its opening quote.
+func (p *jsPattern) skipQuoted(quote byte) bool {
+	for p.i++; p.i < len(p.s); p.i++ {
+		switch p.s[p.i] {
+		case '\\':
+			p.i++
+		case quote:
+			p.i++
+			return true
+		}
+	}
+	return false
+}
+
+// skipBalanced consumes a computed key from its `[` to the `]` that closes
+// it, outside strings.
+func (p *jsPattern) skipBalanced() bool {
+	depth := 0
+	for p.i < len(p.s) {
+		switch c := p.s[p.i]; c {
+		case '\'', '"', '`':
+			if !p.skipQuoted(c) {
+				return false
+			}
+			continue
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+			if depth == 0 {
+				p.i++
+				return true
+			}
+		}
+		p.i++
+	}
+	return false
+}
+
+// skipValue consumes a default value, up to the `,`, `}` or `]` that ends
+// it outside brackets and strings.
+func (p *jsPattern) skipValue() bool {
+	p.space()
+	start, depth := p.i, 0
+	for p.i < len(p.s) {
+		switch c := p.s[p.i]; c {
+		case '\'', '"', '`':
+			if !p.skipQuoted(c) {
+				return false
+			}
+			continue
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth == 0 {
+				return p.i > start
+			}
+			depth--
+		case ',':
+			if depth == 0 {
+				return p.i > start
+			}
+		}
+		p.i++
+	}
+	return false // the pattern closes after it
 }
 
 // splitImportParts splits import parts by comma, handling nested braces
