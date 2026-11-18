@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/janreges/ai-distiller/internal/ir"
 	"github.com/janreges/ai-distiller/internal/language/tsparse"
@@ -188,7 +189,8 @@ func (p *TreeSitterProcessor) parsePHPDoc(text string) *PHPDocInfo {
 		// Extract @var type for properties
 		if strings.HasPrefix(line, "@var ") {
 			varText := strings.TrimSpace(strings.TrimPrefix(line, "@var"))
-			if strings.HasPrefix(varText, "$") && !isThisType(varText) {
+			nameFirst := strings.HasPrefix(varText, "$") && !isThisType(varText)
+			if nameFirst {
 				// The name-first form `@var $legacy Foo`: the type follows
 				// the name.
 				if sp := strings.IndexFunc(varText, unicode.IsSpace); sp >= 0 {
@@ -197,7 +199,12 @@ func (p *TreeSitterProcessor) parsePHPDoc(text string) *PHPDocInfo {
 					varText = ""
 				}
 			}
-			if typ, _, ok := phpDocType(varText); ok && typ != "" && (!strings.HasPrefix(typ, "$") || isThisType(typ)) {
+			typ, _, ok := phpDocType(varText)
+			if nameFirst && !readsAsDocType(typ) {
+				// `@var $legacy the legacy thing`: a description, no type
+				typ = ""
+			}
+			if ok && typ != "" && (!strings.HasPrefix(typ, "$") || isThisType(typ)) {
 				info.propertyType = p.normalizeArrayType(typ)
 				hasTypeInfo = true
 			}
@@ -322,6 +329,59 @@ func lastNonSpace(s string) byte {
 		return 0
 	}
 	return t[len(t)-1]
+}
+
+// phpDocTypeWords are the PHP type keywords and PHPDoc pseudo-types written
+// in lower case, and `stdClass`, compared in lower case.
+var phpDocTypeWords = map[string]bool{
+	"int": true, "integer": true, "float": true, "double": true, "string": true,
+	"bool": true, "boolean": true, "true": true, "false": true, "null": true,
+	"array": true, "list": true, "iterable": true, "callable": true,
+	"object": true, "mixed": true, "void": true, "never": true,
+	"resource": true, "self": true, "static": true, "parent": true,
+	"scalar": true, "numeric": true, "array-key": true, "empty": true,
+	"class-string": true, "interface-string": true, "trait-string": true,
+	"enum-string": true, "callable-string": true, "numeric-string": true,
+	"non-empty-string": true, "non-falsy-string": true, "truthy-string": true,
+	"literal-string": true, "non-empty-literal-string": true,
+	"lowercase-string": true, "non-empty-lowercase-string": true,
+	"uppercase-string": true, "non-empty-uppercase-string": true,
+	"positive-int": true, "negative-int": true, "non-positive-int": true,
+	"non-negative-int": true, "non-zero-int": true,
+	"int-mask": true, "int-mask-of": true, "key-of": true, "value-of": true,
+	"non-empty-array": true, "non-empty-list": true, "non-empty-mixed": true,
+	"callable-array": true, "callable-object": true, "pure-callable": true,
+	"pure-closure": true, "closed-resource": true, "open-resource": true,
+	"never-return": true, "never-returns": true, "no-return": true,
+	"noreturn": true, "stdclass": true,
+}
+
+// readsAsDocType reports whether the word read after a name-first `@var
+// $name` is a type rather than the start of a description: a type keyword
+// or pseudo-type, a class name (leading `\` or upper-case letter), `?T`,
+// `$this`, or type syntax (a union, an intersection, or a generic, shape,
+// array suffix or callable signature after the name).
+func readsAsDocType(t string) bool {
+	if t == "" {
+		return false
+	}
+	if strings.ContainsAny(t, "|&") || strings.HasPrefix(t, "?") || isThisType(t) {
+		return true
+	}
+	name := t
+	if i := strings.IndexFunc(t, func(r rune) bool {
+		return r != '\\' && r != '_' && r != '-' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}); i >= 0 {
+		name = t[:i]
+		if name != "" && strings.ContainsRune("<{[(", rune(t[i])) {
+			return true
+		}
+	}
+	if name == "" {
+		return false
+	}
+	first, _ := utf8.DecodeRuneInString(name)
+	return first == '\\' || unicode.IsUpper(first) || phpDocTypeWords[strings.ToLower(name)]
 }
 
 // isThisType reports whether t starts with the type `$this` (not with a

@@ -862,7 +862,8 @@ class C {
 
 // The name-first form of @var (`@var $legacy Foo`) gives the property the
 // type after the name, never the name as its type. A @var with only a name
-// gives no type; `@var $this` is the type `$this`.
+// gives no type; `@var $this` is the type `$this`. A word after the name that
+// does not read as a type starts the description and gives no type.
 func TestPHP_DocblockVarNameFirst(t *testing.T) {
 	src := `<?php
 class Docs {
@@ -877,6 +878,18 @@ class Docs {
 
     /** @var $this */
     public $self;
+
+    /** @var $legacyDesc the legacy thing without a type */
+    public $legacyDesc;
+
+    /** @var $count int the count */
+    public $count;
+
+    /** @var $ids list<int> */
+    public $ids;
+
+    /** @var $czech číslo položky */
+    public $czech;
 }
 `
 	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
@@ -885,6 +898,10 @@ class Docs {
 		"    public Foo|null $other;\n",
 		"    public $bare;\n",
 		"    public $this $self;\n",
+		"    public $legacyDesc;\n",
+		"    public int $count;\n",
+		"    public int[] $ids;\n",
+		"    public $czech;\n",
 	} {
 		assert.Contains(t, out, want)
 	}

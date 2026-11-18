@@ -554,6 +554,10 @@ var fixtures = []fixture{
 		// The name-first @var gives the type after the name.
 		check{Cap: "phpdoc-var-name-first", Contains: []string{
 			"    public ConfLegacy $confLegacy;\n"}},
+		// A word after the name that does not read as a type is the
+		// description: no type.
+		check{Cap: "phpdoc-var-name-first-description", Contains: []string{
+			"    public $confLegacyDesc;\n"}},
 		// A private constructor without parameters prints with --private=1
 		// (the class is not instantiable from outside); a public one never.
 		check{Cap: "private-empty-constructor", Flags: []string{"--private=1"}, Contains: []string{

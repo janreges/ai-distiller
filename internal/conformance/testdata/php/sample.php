@@ -57,6 +57,9 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
     /** @var $confLegacy ConfLegacy The legacy conf */
     public $confLegacy;
 
+    /** @var $confLegacyDesc the legacy conf without a type */
+    public $confLegacyDesc;
+
     /**
      * @param array<string, int> $confMap The conf map
      * @return string The conf description

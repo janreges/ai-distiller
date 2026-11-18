@@ -24,7 +24,10 @@
   also joined with spaces: `static | $this`, `\Closure(int) : string`), never
   its description; a colon that is not a callable's (`int: the value`) ends
   the type, and a bracket left open on the line (a multi-line shape) gives no
-  type.
+  type. In the name-first `@var $name Type`, the word after the name is a type
+  only when `internal/language/php/tree_sitter_processor.go#readsAsDocType`
+  accepts it (keyword or pseudo-type, class name, `?T`, type syntax);
+  otherwise it is the description and the property gets no type.
 - Dispatch: `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processNode`
   handles the declaration node types and recurses into any other type. An
   `attribute_list` (`#[...]`) is held and attached to the next declaration as

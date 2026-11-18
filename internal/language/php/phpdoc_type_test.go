@@ -52,3 +52,40 @@ func TestPhpDocType(t *testing.T) {
 		assert.Equal(t, tc.ok, ok, tc.text)
 	}
 }
+
+// After a name-first `@var $name`, the next word is a type only when it
+// reads as one; otherwise it starts the description.
+func TestReadsAsDocType(t *testing.T) {
+	for _, tc := range []struct {
+		word string
+		want bool
+	}{
+		{"int", true},
+		{"string", true},
+		{"array", true},
+		{"non-empty-string", true},
+		{"class-string", true},
+		{"class-string<Foo>", true},
+		{"list<int>", true},
+		{"Foo", true},
+		{"\\Foo\\Bar", true},
+		{"?Foo", true},
+		{"$this", true},
+		{"stdClass", true},
+		{"self::FOO_*", true},
+		{"foo|bar", true},
+		{"A&B", true},
+		{"foo[]", true},
+		{"foo<int>", true},
+		{"shape{a: int}", true},
+		{"callable(int): void", true},
+		{"the", false},
+		{"číslo", false},
+		{"éclair", false},
+		{"(see", false},
+		{"'literal'", false},
+		{"", false},
+	} {
+		assert.Equal(t, tc.want, readsAsDocType(tc.word), tc.word)
+	}
+}
