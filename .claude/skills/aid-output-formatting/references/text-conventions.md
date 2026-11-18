@@ -85,7 +85,10 @@ TypeScript render them with `internal/formatter/body.go#renderBodyKept` and
 `internal/formatter/es_module.go#renderValue`, which report those lines (a
 line `internal/formatter/body.go#dedentLinesKept` keeps at column 0, a blank
 line, every line after the first of a string value), and mark them in
-`internal/formatter/es_module.go#lineMarks`. So the content of a template
-literal prints as written, blank lines included; the namespace's other blank
-lines are left out. The same marks tell the import filter which lines are
+`internal/formatter/es_module.go#lineMarks`. So a string or template literal
+that is the whole value prints as written, blank lines included; inside other
+code (a tagged template, a template in a body) a line of its content at
+column 0 and a blank line stay as written, while an indented line moves with
+the code around it (re-indented, and by four more spaces in a namespace);
+the namespace's other blank lines are left out. The same marks tell the import filter which lines are
 imports.
