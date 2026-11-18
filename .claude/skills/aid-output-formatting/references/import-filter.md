@@ -65,6 +65,17 @@ name in the text:
   such a comment keeps nothing, while a name in a printed docstring or `/** */`
   doc does keep the import.
 
+Go searches the same lines with the same `\bname\b`, but without their
+comments (`internal/importfilter/go_filter.go#goCodeLines`): a `//` comment
+and a `/* */` comment outside string, rune and raw string literals are left
+out wherever they are, so a word in the comment at the end of a line
+(`--comments=1`) or in the text's own `// iota counts hidden specs` keeps
+nothing, while a word in a literal still counts and a `//` inside one
+(`"http://x"`) hides nothing after it. A line it cannot read safely is
+searched as written: a line a raw string spans with another line, one with
+a string or rune it does not close, and the lines from a raw string or block
+comment that is never closed.
+
 PHP searches on its own
 (`internal/importfilter/php_filter.go#PHPFilter.FilterUnusedImports`): every
 line that is not a use statement, so a file with several namespaces finds a

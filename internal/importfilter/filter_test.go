@@ -453,6 +453,61 @@ func Debug(v interface{}) {
 	}
 }
 
+// A word in a comment is no use of a Go import, wherever the comment is,
+// while a word in a string, rune or raw string still is one, and a comment
+// marker inside such a literal hides no use after it.
+func TestGoFilterIgnoresComments(t *testing.T) {
+	removedOf := func(code string) []string {
+		t.Helper()
+		filtered, removed, err := NewGoFilter().FilterUnusedImports(code, 0)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		for _, rem := range removed {
+			if strings.Contains(filtered, rem) {
+				t.Errorf("removed import %q still appears in output", rem)
+			}
+		}
+		var names []string
+		for _, rem := range removed {
+			names = append(names, strings.TrimSpace(rem))
+		}
+		return names
+	}
+	both := []string{`import "a"`, `import "strings"`}
+	onlyA := []string{`import "a"`}
+	for _, tc := range []struct {
+		name    string
+		body    string
+		removed []string
+	}{
+		// The final review's case (go/doc/testdata/b.go): a note of the
+		// text on a const kept the import of package a
+		{"note of the text", "const (\n\tC1 notExported = iota\n\tC4 notExported // repeats a hidden spec\n)\n", both},
+		{"block note before a line comment", "const (\n\tC4 /* a strings note */ // a strings note\n)\n", both},
+		// An import used only in a comment at the end of a line
+		// (--comments=1) goes
+		{"trailing comment", "var X = 1 // strings are joined\n", both},
+		{"block comment in a line", "var X = /* strings */ 1\n", both},
+		{"block comment over lines", "/* a\n   strings */\nvar X = 1\n", both},
+		{"use after a block comment", "var X = /* note */ strings.ToUpper(\"x\")\n", onlyA},
+		// A comment marker inside a literal hides no use after it
+		{"string with //", "var U = \"http://x\" + strings.ToUpper(\"y\")\n", onlyA},
+		{"raw string with //", "var R = `x // y` + strings.ToUpper(\"y\")\n", onlyA},
+		{"rune quote", "var Q, W = '\"', strings.ToUpper(\"y\") // \"\n", onlyA},
+		{"escaped quote", "var E = \"q\\\" // \" + strings.ToUpper(\"y\")\n", onlyA},
+		// A word in a literal still counts, as before
+		{"word in a string", "var S = \"strings\"\n", onlyA},
+		// A raw string over lines is not read: its lines count as written
+		{"raw string over lines", "var R = `line\n// strings\n`\n", onlyA},
+		{"unclosed raw string", "var R = `line\n// strings\n", onlyA},
+		{"unclosed block comment", "var X = 1 /* a\n strings\n", nil},
+	} {
+		code := "<file path=\"b.go\">\npackage b\n\nimport \"a\"\n\nimport \"strings\"\n\n" + tc.body + "</file>"
+		assert.ElementsMatch(t, tc.removed, removedOf(code), tc.name)
+	}
+}
+
 // A file with JSX, or a .jsx or .tsx file, keeps the import that binds React,
 // which the classic JSX transform uses although the distilled text does not
 // name it; other unused imports still go.

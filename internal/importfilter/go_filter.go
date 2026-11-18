@@ -47,6 +47,14 @@ func (f *GoFilter) FilterUnusedImports(code string, debugLevel int) (string, []s
 	var removedImports []string
 	var linesToRemove []lineRange
 	lines := strings.Split(code, "\n")
+	// Only the lines after the imports are searched, without their
+	// comments (all lines when the imports end the text, as
+	// BaseFilter.SearchForUsage does)
+	searchLines := lines
+	if lastImportLine > 0 && lastImportLine < len(lines) {
+		searchLines = lines[lastImportLine:]
+	}
+	codeLines := goCodeLines(searchLines)
 
 	for _, imp := range imports {
 		// Always keep blank imports (side-effect imports)
@@ -84,7 +92,7 @@ func (f *GoFilter) FilterUnusedImports(code string, debugLevel int) (string, []s
 			searchName = f.extractPackageName(imp.Module)
 		}
 
-		if searchName != "" && f.SearchForUsage(code, searchName, lastImportLine) {
+		if searchName != "" && goNameUsed(codeLines, searchName) {
 			f.LogDebug(debugLevel, 3, "Found usage of package '%s'", searchName)
 			used = true
 		}
@@ -112,6 +120,103 @@ func (f *GoFilter) FilterUnusedImports(code string, debugLevel int) (string, []s
 	f.LogDebug(debugLevel, 3, "Removed %d unused imports", len(removedImports))
 
 	return result, removedImports, nil
+}
+
+// goNameUsed reports whether name is a whole word of one of lines.
+func goNameUsed(lines []string, name string) bool {
+	re := regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`)
+	for _, line := range lines {
+		if re.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
+// goCodeLines returns lines without their comments, the // ones and the
+// /* */ ones outside string, rune and raw string literals, so that a word
+// in a comment (the text's own `// iota counts hidden specs` included) is
+// no use of an import; a block comment leaves a space. The literals stay,
+// so that a word in them still counts. A line that cannot be read safely
+// stays as written: a line a raw string spans with another line, one with
+// a string or rune it does not close, and the lines from a raw string or a
+// block comment that the text does not close on.
+func goCodeLines(lines []string) []string {
+	const (
+		inCode = iota
+		inBlock
+		inRaw
+	)
+	out := make([]string, len(lines))
+	asWritten := make([]bool, len(lines))
+	state, from := inCode, 0 // from: the line the open raw string or block comment starts on
+	for i, line := range lines {
+		var b strings.Builder
+		for j := 0; j < len(line); j++ {
+			c := line[j]
+			switch {
+			case state == inBlock:
+				if c == '*' && j+1 < len(line) && line[j+1] == '/' {
+					state = inCode
+					j++
+					b.WriteByte(' ')
+				}
+			case state == inRaw:
+				b.WriteByte(c)
+				if c == '`' {
+					state = inCode
+					for k := from; k < i; k++ {
+						asWritten[k], asWritten[i] = true, true
+					}
+				}
+			case c == '/' && j+1 < len(line) && line[j+1] == '/':
+				j = len(line)
+			case c == '/' && j+1 < len(line) && line[j+1] == '*':
+				state, from = inBlock, i
+				j++
+			case c == '`':
+				state, from = inRaw, i
+				b.WriteByte(c)
+			case c == '"' || c == '\'':
+				end := closingQuote(line, j)
+				if end < 0 {
+					asWritten[i], j = true, len(line)
+					break
+				}
+				b.WriteString(line[j : end+1])
+				j = end
+			default:
+				b.WriteByte(c)
+			}
+		}
+		out[i] = b.String()
+	}
+	if state != inCode {
+		for k := from; k < len(lines); k++ {
+			asWritten[k] = true
+		}
+	}
+	for i, line := range lines {
+		if asWritten[i] {
+			out[i] = line
+		}
+	}
+	return out
+}
+
+// closingQuote returns the index of the quote that closes the string or
+// rune literal opening at line[open], past escaped characters, or -1 when
+// the line does not close it.
+func closingQuote(line string, open int) int {
+	for j := open + 1; j < len(line); j++ {
+		switch line[j] {
+		case '\\':
+			j++
+		case line[open]:
+			return j
+		}
+	}
+	return -1
 }
 
 // lineRange is a run of lines, 1-based and inclusive.

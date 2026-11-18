@@ -202,3 +202,24 @@ func TestGoKeywordLineSpecComment(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, out, "\n// Group nine.\nconst (\n\tq = 1 // CONF_NINE_NOTE\n\tR = 2\n)\n")
 }
+
+// The text's import filter takes no word of a comment for a use of an
+// import: neither of the text's own note nor of a source comment printed
+// with --comments=1, as in go/doc/testdata/b.go, where package a stayed;
+// a use after a "//" inside a string still counts.
+func TestGoImportUsedOnlyInComment(t *testing.T) {
+	dir := t.TempDir()
+	src := "package b\n\nimport (\n\t\"a\"\n\t\"strings\"\n)\n\ntype notExported int\n\n" +
+		"const (\n\tC1 notExported = iota\n\tc2\n\tC3 // a strings note\n)\n\n" +
+		"var Home = \"http://x\" + strings.Repeat(\"/\", 2)\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "b.go"), []byte(src), 0o644))
+	for _, flags := range [][]string{nil, {"--comments=1"}} {
+		out, stderr, code := aidRun(t, dir, nil, append([]string{"b.go", "--stdout", "--summary-type=off"}, flags...)...)
+		require.Equal(t, 0, code, stderr)
+		assert.Contains(t, out, "import (\n\t\"strings\"\n)\n", flags)
+		assert.NotContains(t, out, "\"a\"", flags)
+	}
+	out, stderr, code := aidRun(t, dir, nil, "b.go", "--stdout", "--summary-type=off", "--comments=1")
+	require.Equal(t, 0, code, stderr)
+	assert.Contains(t, out, "\tC3 notExported /* iota counts hidden specs */ // a strings note\n")
+}
