@@ -102,7 +102,11 @@ items has its own visibility. A `macro_rules!` is `public` with
   (`internal/language/rust/impls.go#walker.implTargetOf`: no generics,
   lifetimes or `&`; none for a generic parameter of the block or a type
   without a plain path), and what each `use` binds, with its visibility
-  (`internal/language/rust/impls.go#walker.useBindings`). Before stripping,
+  (`internal/language/rust/impls.go#walker.useBindings`). The last segment of
+  the self type's path is the block's `DistilledClass.DeclaredFor` (`Color`
+  for `impl fmt::Display for crate::Color`), so `--expand=Color` expands the
+  members of every `impl Color` and `impl Trait for Color` block, as the
+  stripper does for a type's own members. Before stripping,
   `internal/language/rust/impls.go#hideImplsOfRemovedTypes` builds the
   module tree of the file from the IR and resolves each block's path as Rust
   does: a bare name in the block's module, a longer path through the inline

@@ -224,7 +224,8 @@ only what an option names; it returns `nil` to remove a node. Per option
 - visibility as in section 4;
 - `--implementation=0` clears function bodies, except for functions whose
   name matches `--expand` or that lie in a class, struct, interface or enum
-  whose name matches;
+  whose name matches, or are declared for such a type outside it (a Go
+  receiver, a Rust impl block);
 - `--comments=0` removes non-doc comments, `--docstrings=0` doc comments,
   `--imports=0` imports, `--annotations=0` decorators, `--fields=0` every
   field (enum constants too), `--methods=0` every function (top-level ones

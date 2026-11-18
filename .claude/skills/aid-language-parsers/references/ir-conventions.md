@@ -104,7 +104,9 @@ are in `internal/language/commentutil/commentutil.go` (`StripCStyle`,
 `result := *n`, every field included, and then changes only:
 
 - `Implementation`, cleared with `--implementation=0` unless `--expand` matches
-  the function or an enclosing type;
+  the function, an enclosing type, or the type it is declared for outside
+  that type (`DeclaredFor`, not in JSON: a Go method's receiver base type, a
+  Rust impl block's self type);
 - `Decorators`, cleared with `--annotations=0`;
 - `Children`, filtered by the same rules;
 - whole nodes, removed by visibility, `--fields=0`, `--methods=0`,
@@ -149,4 +151,8 @@ set it.
 
 A formatter or a feature that walks the IR (for example `--expand`, which
 matches a function by its own name and a type by its name) has to handle each
-row, not only the nested shape.
+row, not only the nested shape. For `--expand`, the Go and Rust parsers record
+the type a method or impl block is declared for in `DeclaredFor`
+(`internal/ir/nodes.go#DistilledFunction`, `internal/ir/nodes.go#DistilledClass`);
+Swift extensions, C++ out-of-class definitions and Kotlin extension functions
+do not set it, so naming their type does not expand them.

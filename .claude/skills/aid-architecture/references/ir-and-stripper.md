@@ -84,13 +84,18 @@ bare name (`size`, `items`; `internal/stripper/stripper.go#bareMemberName`). A f
 name matches or when it lies inside a class, struct, interface or enum whose
 name matches, nested types included
 (`internal/stripper/stripper.go#Stripper.visitTypeMembers`): a Java default
-method or an enum's method keeps its body when the type is named.
+method or an enum's method keeps its body when the type is named. Methods
+declared outside their type expand with it where the parser records the type
+in `DeclaredFor`: a Go method by its receiver's base type (`--expand=Server`
+expands `func (s *Server) Run()`, also in a file without `Server`), a Rust
+`impl Type` or `impl Trait for Type` block by its self type.
 
 `--expand` acts only on `RemoveImplementations`: a matching function that
 visibility or `--methods=0` removes stays removed (`--expand _priv` without
 `--private=1` prints no `_priv`). Where a language puts methods outside their
-type (Go, Rust, Swift, C++, Kotlin; table "Encoded differently per language"
-in `ir-conventions.md`), match the method's name.
+type without `DeclaredFor` (Swift extensions, C++ out-of-class definitions,
+Kotlin extension functions; table "Encoded differently per language" in
+`ir-conventions.md`), match the method's name.
 
 `Options.ExpandTracker` (`internal/stripper/expand_tracker.go#ExpandTracker`,
 one per run, shared by every file's stripper and safe across workers)

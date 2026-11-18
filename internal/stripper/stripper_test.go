@@ -483,6 +483,40 @@ func TestExpandSymbols_InterfaceAndEnumLevel(t *testing.T) {
 	assert.Empty(t, result.Children[2].(*ir.DistilledInterface).Children[0].(*ir.DistilledFunction).Implementation, "Other.get")
 }
 
+// TestExpandSymbols_DeclaredFor verifies that naming a type expands the
+// methods declared outside it for that type: a Go method by its receiver's
+// base type, every member of a Rust impl block by the block's self type. A
+// pattern matched only that way is recorded, also when the type itself is
+// not in the file.
+func TestExpandSymbols_DeclaredFor(t *testing.T) {
+	body := "{ return 1 }"
+	method := func(name, declaredFor string) *ir.DistilledFunction {
+		return &ir.DistilledFunction{Name: name, Visibility: ir.VisibilityPublic, Implementation: body, DeclaredFor: declaredFor}
+	}
+	file := &ir.DistilledFile{
+		Path: "demo",
+		Children: []ir.DistilledNode{
+			method("Run", "Server"),
+			method("Stop", "Client"),
+			method("NewServer", ""),
+			&ir.DistilledClass{Name: "impl fmt::Display for Color", Visibility: ir.VisibilityPublic, DeclaredFor: "Color",
+				Children: []ir.DistilledNode{method("fmt", "")}},
+			&ir.DistilledClass{Name: "impl<T> Named for T", Visibility: ir.VisibilityPublic,
+				Children: []ir.DistilledNode{method("name", "")}},
+		},
+	}
+	tracker := &ExpandTracker{}
+	opts := Options{RemoveImplementations: true, ExpandSymbols: []string{"Server", "Color", "T"}, ExpandTracker: tracker}
+	result := file.Accept(New(opts)).(*ir.DistilledFile)
+
+	assert.Equal(t, body, result.Children[0].(*ir.DistilledFunction).Implementation, "Server.Run")
+	assert.Empty(t, result.Children[1].(*ir.DistilledFunction).Implementation, "Client.Stop")
+	assert.Empty(t, result.Children[2].(*ir.DistilledFunction).Implementation, "NewServer is no method")
+	assert.Equal(t, body, result.Children[3].(*ir.DistilledClass).Children[0].(*ir.DistilledFunction).Implementation, "impl Display for Color")
+	assert.Empty(t, result.Children[4].(*ir.DistilledClass).Children[0].(*ir.DistilledFunction).Implementation, "impl<T> Named for T")
+	assert.Equal(t, []string{"T"}, tracker.Unmatched(opts.ExpandSymbols))
+}
+
 // fillNonZero sets every settable exported field it understands to a non-zero value.
 // depth stops the recursion for self-referential types such as TypeRef.TypeArgs.
 func fillNonZero(v reflect.Value, depth int) {

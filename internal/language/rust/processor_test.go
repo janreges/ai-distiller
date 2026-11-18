@@ -353,6 +353,25 @@ func TestRust_TraitImplMethodsArePublic(t *testing.T) {
 	assert.Equal(t, ir.VisibilityPrivate, findRustFnIn(t, file, "impl P", "helper").Visibility)
 }
 
+// An impl block is declared for its self type's name, without its path,
+// generic arguments and &, so that --expand of the type expands the block;
+// a block for a generic parameter of its own is declared for no type.
+func TestRust_ImplDeclaredForSelfType(t *testing.T) {
+	file := parseRust(t, "pub struct Stack<T> {\n    items: Vec<T>,\n}\n\n"+
+		"impl<T> Stack<T> {\n    pub fn len(&self) -> usize { 0 }\n}\n\n"+
+		"impl<T> fmt::Display for crate::Stack<T> {\n    fn fmt(&self) {}\n}\n\n"+
+		"impl<'a> Iterator for &'a Stack<u8> {\n    fn next(&mut self) {}\n}\n\n"+
+		"impl<T> Named for T {\n    fn name(&self) {}\n}\n")
+	for name, want := range map[string]string{
+		"impl<T> Stack<T>":                         "Stack",
+		"impl<T> fmt::Display for crate::Stack<T>": "Stack",
+		"impl<'a> Iterator for &'a Stack<u8>":      "Stack",
+		"impl<T> Named for T":                      "",
+	} {
+		assert.Equal(t, want, findRustClass(t, file, name).DeclaredFor, name)
+	}
+}
+
 func TestRust_OneLineEnumAndStruct(t *testing.T) {
 	file := parseRust(t, "pub enum E { A, B(i32), C { x: i32 } }\npub struct P { pub x: i32, y: u8 }\n")
 	assert.Equal(t, []string{"A", "B", "C"}, childNames(findRustClass(t, file, "E")))

@@ -57,7 +57,11 @@
   `type_alias` and prints with `=`; a defined type (`type Named int`) prints
   without it. The structured formats show the modifier on all three kinds.
 - A function whose body contains a `go` statement gets the modifier `async`.
-- `--expand` matches a method by its own name, since no type contains it.
+- `--expand` matches a method by its own name and by its receiver's base
+  type, which the parser records as `DistilledFunction.DeclaredFor` (`Server`
+  for `func (s *Server)`, `Set` for `func (s *Set[T])`;
+  `internal/language/golang/ast_parser.go#receiverBase`): `--expand=Server`
+  expands every method of `Server`, also in a file without the type.
 
 ## IR specifics
 

@@ -132,6 +132,12 @@ type DistilledClass struct {
 	Deprecated  *DeprecationInfo `json:"deprecated,omitempty"`
 	Description string           `json:"description,omitempty"`
 	APIDocblock string           `json:"api_docblock,omitempty"` // PHP: Docblock with @property/@method tags
+	// DeclaredFor names the type whose methods this class holds outside
+	// that type: a Rust impl block's self type, without its path, generic
+	// arguments and & ("Color" for "impl fmt::Display for &crate::Color<T>").
+	// --expand of that name keeps the bodies of the class's members, as for
+	// the type's own. Empty for every other class.
+	DeclaredFor string `json:"-"`
 }
 
 // GetNodeKind implements DistilledNode
@@ -285,6 +291,12 @@ type DistilledFunction struct {
 	ThrowsInfo      []ThrowsInfo     `json:"throws_info,omitempty"`
 	Deprecated      *DeprecationInfo `json:"deprecated,omitempty"`
 	Description     string           `json:"description,omitempty"`
+	// DeclaredFor names the type a method declared outside that type
+	// belongs to: a Go method's receiver base type ("Server" for
+	// "func (s *Server)", "Set" for "func (s *Set[T])"). --expand of that
+	// name keeps the body, as for a method nested in its class. Empty for
+	// every other function.
+	DeclaredFor string `json:"-"`
 }
 
 // GetNodeKind implements DistilledNode

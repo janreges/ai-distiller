@@ -1135,6 +1135,8 @@ func (p *ASTParser) processFunction(fn *ast.FuncDecl) *ir.DistilledFunction {
 			recvParam.Name = recv.Names[0].Name
 		}
 		distilledFn.Parameters = append(distilledFn.Parameters, recvParam)
+		// --expand of the receiver's type expands the method
+		distilledFn.DeclaredFor = receiverBase(recv.Type)
 
 		// Mark as method
 		distilledFn.Modifiers = append(distilledFn.Modifiers, ir.ModifierAbstract) // Using Abstract as "method" marker
@@ -1309,6 +1311,27 @@ func (p *ASTParser) getVisibility(name string) ir.Visibility {
 	}
 	// In Go, lowercase names are package-private (internal), not truly private
 	return ir.VisibilityInternal
+}
+
+// receiverBase returns the name of a method receiver's base type: Server for
+// *Server, Set for *Set[T] and Map[K, V], or "" for anything else.
+func receiverBase(expr ast.Expr) string {
+	for {
+		switch e := expr.(type) {
+		case *ast.StarExpr:
+			expr = e.X
+		case *ast.ParenExpr:
+			expr = e.X
+		case *ast.IndexExpr:
+			expr = e.X
+		case *ast.IndexListExpr:
+			expr = e.X
+		case *ast.Ident:
+			return e.Name
+		default:
+			return ""
+		}
+	}
 }
 
 // getReceiverTypeVisibility determines the visibility of a receiver type

@@ -23,8 +23,10 @@ type Options struct {
 	RemoveMethods         bool // Remove methods/functions
 
 	// ExpandSymbols holds glob patterns; functions/methods whose name matches,
-	// and every member of a type (class, struct, interface, enum) whose name
-	// matches, keep their implementation even when RemoveImplementations is set.
+	// every member of a type (class, struct, interface, enum) whose name
+	// matches, and the methods declared outside such a type for it (a Go
+	// receiver, a Rust impl block: DeclaredFor) keep their implementation
+	// even when RemoveImplementations is set.
 	ExpandSymbols []string
 	// ExpandTracker, when set, records which ExpandSymbols patterns matched a
 	// symbol the stripper keeps (type aliases included).
@@ -84,11 +86,16 @@ func (o Options) matchesExpand(name string) bool {
 	return o.shouldExpand(name)
 }
 
-// recordExpanded records the --expand patterns that name matches, for a
-// symbol the output keeps.
-func (o Options) recordExpanded(name string) {
-	if o.ExpandTracker != nil {
-		o.shouldExpand(name)
+// recordExpanded records the --expand patterns that the names of a symbol
+// the output keeps match; an empty name matches nothing.
+func (o Options) recordExpanded(names ...string) {
+	if o.ExpandTracker == nil {
+		return
+	}
+	for _, name := range names {
+		if name != "" {
+			o.shouldExpand(name)
+		}
 	}
 }
 
@@ -295,9 +302,11 @@ func (s *Stripper) visitFunction(n *ir.DistilledFunction) ir.DistilledNode {
 	result := *n
 
 	// Strip implementation if requested, unless this symbol is explicitly
-	// expanded via --expand (by its own name, or by being inside a type whose
-	// name matched).
-	if s.options.RemoveImplementations && !s.options.shouldExpand(n.Name) && !s.inExpandedScope {
+	// expanded via --expand: by its own name, by being inside a type whose
+	// name matched, or by the type it is declared for outside that type (a
+	// Go method's receiver).
+	if s.options.RemoveImplementations && !s.options.shouldExpand(n.Name) && !s.inExpandedScope &&
+		(n.DeclaredFor == "" || !s.options.shouldExpand(n.DeclaredFor)) {
 		result.Implementation = ""
 		result.DocOnlyBody = false
 	}
@@ -322,13 +331,14 @@ func (s *Stripper) visitClass(n *ir.DistilledClass) ir.DistilledNode {
 	result := *n
 	defer s.enterContainer(n.Visibility)()
 	var expanded bool
-	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
+	// A Rust impl block also expands by the type it is declared for.
+	result.Children, expanded = s.visitTypeMembers(n.Children, n.Name, n.DeclaredFor)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
 	}
 	if expanded {
-		s.options.recordExpanded(n.Name)
+		s.options.recordExpanded(n.Name, n.DeclaredFor)
 	}
 
 	// Strip decorators/annotations if requested
@@ -349,7 +359,7 @@ func (s *Stripper) visitInterface(n *ir.DistilledInterface) ir.DistilledNode {
 	result := *n
 	defer s.enterContainer(n.Visibility)()
 	var expanded bool
-	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
+	result.Children, expanded = s.visitTypeMembers(n.Children, n.Name)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
@@ -371,7 +381,7 @@ func (s *Stripper) visitStruct(n *ir.DistilledStruct) ir.DistilledNode {
 	result := *n
 	defer s.enterContainer(n.Visibility)()
 	var expanded bool
-	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
+	result.Children, expanded = s.visitTypeMembers(n.Children, n.Name)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
@@ -393,7 +403,7 @@ func (s *Stripper) visitEnum(n *ir.DistilledEnum) ir.DistilledNode {
 	result := *n
 	defer s.enterContainer(n.Visibility)()
 	var expanded bool
-	result.Children, expanded = s.visitTypeMembers(n.Name, n.Children)
+	result.Children, expanded = s.visitTypeMembers(n.Children, n.Name)
 
 	if s.publicContainerEmptied(n.Visibility, result.Children) {
 		return nil
@@ -406,12 +416,18 @@ func (s *Stripper) visitEnum(n *ir.DistilledEnum) ir.DistilledNode {
 }
 
 // visitTypeMembers visits the members of a class, struct, interface or enum.
-// When the type's name matches an --expand pattern, every member keeps its
+// When one of its names (its own; for a Rust impl block also the type it is
+// declared for) matches an --expand pattern, every member keeps its
 // implementation (a method's body, an interface's default method, an enum
-// constant's body), as if each were named. It reports whether the name
+// constant's body), as if each were named. It reports whether a name
 // matched; the caller records the pattern once the type is known to stay.
-func (s *Stripper) visitTypeMembers(name string, children []ir.DistilledNode) ([]ir.DistilledNode, bool) {
-	expanded := s.options.matchesExpand(name)
+func (s *Stripper) visitTypeMembers(children []ir.DistilledNode, names ...string) ([]ir.DistilledNode, bool) {
+	expanded := false
+	for _, name := range names {
+		if name != "" && s.options.matchesExpand(name) {
+			expanded = true
+		}
+	}
 	prevExpandedScope := s.inExpandedScope
 	if expanded {
 		s.inExpandedScope = true

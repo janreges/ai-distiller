@@ -22,6 +22,25 @@ func parseGoFunctions(t *testing.T, src string) map[string]*ir.DistilledFunction
 	return fns
 }
 
+// A method is declared for its receiver's base type, so that --expand of the
+// type expands it; a plain function is declared for none.
+func TestASTParser_MethodDeclaredForReceiverBaseType(t *testing.T) {
+	fns := parseGoFunctions(t, "package p\n\n"+
+		"func (k Kind) String() string { return \"\" }\n"+
+		"func (s *Server) Run() error { return nil }\n"+
+		"func (s *Set[T]) Add(v T) {}\n"+
+		"func (p Pair[K, V]) Key() K { var k K; return k }\n"+
+		"func (Kind) Zero() int { return 0 }\n"+
+		"func (s *(Server)) Stop() {}\n"+
+		"func NewServer() *Server { return nil }\n")
+	for name, want := range map[string]string{
+		"String": "Kind", "Run": "Server", "Add": "Set", "Key": "Pair", "Zero": "Kind", "Stop": "Server", "NewServer": "",
+	} {
+		require.Contains(t, fns, name)
+		assert.Equal(t, want, fns[name].DeclaredFor, name)
+	}
+}
+
 func TestASTParser_BodyIsVerbatim(t *testing.T) {
 	body := "{\n" +
 		"\tif id == 0 {\n" +

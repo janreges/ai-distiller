@@ -904,7 +904,9 @@ func (w *walker) traitItem(node *sitter.Node) ir.DistilledNode {
 // ("impl<T> Trait for Type<T>", white space collapsed) whose children are the
 // items of the block. The where clause of the header is kept apart from the
 // name. The block is recorded in w.impls with what it implements, so that it
-// can go with a type the stripper removes (hideImplsOfRemovedTypes).
+// can go with a type the stripper removes (hideImplsOfRemovedTypes), and its
+// self type's name is the class's DeclaredFor, so that --expand of the type
+// expands the block.
 func (w *walker) implItem(node *sitter.Node) ir.DistilledNode {
 	typ := node.ChildByFieldName("type")
 	if typ == nil {
@@ -936,7 +938,12 @@ func (w *walker) implItem(node *sitter.Node) ir.DistilledNode {
 	if w.hasKeyword(node, "unsafe") {
 		rustExtensions(&class.BaseNode).IsUnsafe = true
 	}
-	w.impls[class] = w.implTargetOf(node)
+	target := w.implTargetOf(node)
+	w.impls[class] = target
+	if n := len(target.self); n > 0 {
+		// --expand of the self type expands the block's methods
+		class.DeclaredFor = target.self[n-1]
+	}
 	if body := node.ChildByFieldName("body"); body != nil {
 		w.items(body, class, in)
 	}
