@@ -11,7 +11,7 @@ type Role int
 // The roles; the zero value is no role.
 const (
 	// RoleReader can read.
-	RoleReader Role // repeats a hidden spec
+	RoleReader Role // iota counts hidden specs
 	RoleWriter
 	// RoleAdmin can do anything.
 	RoleAdmin = 99
@@ -22,7 +22,7 @@ const (
 // The steps of a login.
 const (
 	StepStart = iota
-	StepDone // repeats a hidden spec
+	StepDone // iota counts hidden specs
 )
 
 // The errors of NewUser.

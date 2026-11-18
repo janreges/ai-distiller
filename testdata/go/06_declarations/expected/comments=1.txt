@@ -14,7 +14,7 @@ type Role int
 const (
 	// in order of rights
 	// RoleReader can read.
-	RoleReader Role // repeats a hidden spec
+	RoleReader Role // iota counts hidden specs
 	RoleWriter // can write
 	// RoleAdmin can do anything.
 	RoleAdmin = 99
@@ -25,7 +25,7 @@ const (
 // The steps of a login.
 const (
 	StepStart = iota
-	StepDone /* repeats a hidden spec */ // logged in
+	StepDone /* iota counts hidden specs */ // logged in
 )
 
 // The errors of NewUser.

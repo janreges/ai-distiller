@@ -94,7 +94,7 @@
   the spec printed before it, takes that spec's type, as go doc does, and
   its values (`KindC = 7` of `KindA Kind = iota; kindB = 7; KindC`), or,
   when they use `iota`, which counts the removed specs too, the type and
-  `RepeatsHidden` (`KindA Kind // repeats a hidden spec` of
+  `IotaCountsHidden` (`KindA Kind // iota counts hidden specs` of
   `_ Kind = iota; KindA`), as does the first const left after a removed
   spec without values when it repeats `iota` of a spec left (`Third` of
   `First = iota; second; Third`, which is 2;

@@ -77,7 +77,7 @@ Fields per kind (`internal/formatter/jsonl.go#JSONLFormatter.nodeToJSON`):
 | `class` | `visibility`, `modifiers`, `extends`, `implements` |
 | `interface` | `visibility`, `modifiers`, `extends` |
 | `function` | `visibility`, `modifiers`, `parameters` (always, `[]` when empty; each `name`, `type`, `default`, `optional`, `variadic`, `reference`), `returns`, `implementation` |
-| `field` | `visibility`, `modifiers`, `field_type`, `default`, `tag` (a Go struct field's tag as written), `decl_group` (a Go const or var of a `const ( ... )` or `var ( ... )` block: the line and column of its keyword, `"12:1"`, the same for the whole block and unique in the file), `spec` (a Go const or var of a spec with several names: `names` and `values` as written, one value per name or the one call that assigns them all, a hidden name as the text prints it: `_` in a const and in a var assigned from one call, left out with its own value of any other var), `repeats_hidden` (`true` on the first Go const left after a hidden spec that repeats expressions using `iota`: it has that spec's type and no value, as the text prints `// repeats a hidden spec`), `implementation` (a JavaScript or TypeScript variable's whole initializer, with `--implementation=1`) |
+| `field` | `visibility`, `modifiers`, `field_type`, `default`, `tag` (a Go struct field's tag as written), `decl_group` (a Go const or var of a `const ( ... )` or `var ( ... )` block: the line and column of its keyword, `"12:1"`, the same for the whole block and unique in the file), `spec` (a Go const or var of a spec with several names: `names` and `values` as written, one value per name or the one call that assigns them all, a hidden name as the text prints it: `_` in a const and in a var assigned from one call, left out with its own value of any other var), `iota_counts_hidden` (`true` on the first Go const left after a hidden spec that repeats expressions using `iota`: it has that spec's type and no value, as the text prints `// iota counts hidden specs`), `implementation` (a JavaScript or TypeScript variable's whole initializer, with `--implementation=1`) |
 | `type_alias` | `visibility`, `modifiers`, `alias_type` |
 | `comment` | `format`, `text` |
 | `package`, `enum`, `struct`, `raw_content` | nothing beyond the four common keys, except `modifiers` on a TypeScript namespace (`export`, `declare`); an enum has no `visibility` |
@@ -169,7 +169,7 @@ Shape:
   `interfaces` (`name`, `visibility`, `modifiers`, `extends`, `members`), `functions`
   (`name`, `visibility`, `modifiers`, `parameters` when there are any,
   `returns`, `implementation`), `variables` (top-level fields: `name`,
-  `visibility`, `modifiers`, `type`, `default`, `decl_group`, `spec` and `repeats_hidden` as in jsonl, `implementation`) and `types` (type aliases:
+  `visibility`, `modifiers`, `type`, `default`, `decl_group`, `spec` and `iota_counts_hidden` as in jsonl, `implementation`) and `types` (type aliases:
   `name`, `visibility`, `modifiers`, `type`). Empty groups are left out.
 - `members` of a class or interface holds only `fields` (the keys of
   `variables`, and `tag` for a Go struct field's tag as written) and `methods`
@@ -209,7 +209,7 @@ Shape:
   `<class name visibility modifiers>`, `<interface name visibility modifiers>`,
   `<struct>`, `<enum>`, `<function name visibility modifiers returns>` with
   `<parameters>` (`<parameter name type default optional variadic reference>`) and
-  `<implementation>`, `<field name visibility modifiers type default tag decl_group repeats_hidden>`, with
+  `<implementation>`, `<field name visibility modifiers type default tag decl_group iota_counts_hidden>`, with
   a `<spec>` child for a Go const or var of a spec with several names (a
   `<name>` per name and a `<value>` per value, in CDATA: one element each,
   as a value may hold a comma) and an `<implementation>` child when the

@@ -261,8 +261,8 @@ func (f *XMLFormatter) formatNode(w io.Writer, node ir.DistilledNode, depth int)
 		if n.DeclGroup != nil {
 			f.writeAttr(w, "decl_group", declGroupID(n.DeclGroup))
 		}
-		if n.RepeatsHidden {
-			f.writeAttr(w, "repeats_hidden", "true")
+		if n.IotaCountsHidden {
+			f.writeAttr(w, "iota_counts_hidden", "true")
 		}
 		f.writeNodeAttrs(w, n)
 		body := n.Implementation != "" && !f.options.Compact

@@ -396,8 +396,8 @@ func (f *JSONStructuredFormatter) fieldToStructured(n *ir.DistilledField) map[st
 		field["spec"] = n.Spec
 	}
 
-	if n.RepeatsHidden {
-		field["repeats_hidden"] = true
+	if n.IotaCountsHidden {
+		field["iota_counts_hidden"] = true
 	}
 
 	if n.Implementation != "" {

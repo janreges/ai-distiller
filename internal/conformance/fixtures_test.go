@@ -324,9 +324,9 @@ var fixtures = []fixture{
 		// type, as in go doc, and its value, unless that uses iota, which
 		// counts the hidden specs too; then a comment says so.
 		check{Cap: "const-group-hidden-spec-type", Contains: []string{
-			"const (\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel // repeats a hidden spec\n\tConfHigh\n)\n"}},
+			"const (\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel // iota counts hidden specs\n\tConfHigh\n)\n"}},
 		check{Cap: "const-group-hidden-spec-value", Contains: []string{
-			"\nconst (\n\tConfKindA ConfLevel = iota\n\tConfKindC = 7\n\tConfKindE ConfLevel // repeats a hidden spec\n)\n"}},
+			"\nconst (\n\tConfKindA ConfLevel = iota\n\tConfKindC = 7\n\tConfKindE ConfLevel // iota counts hidden specs\n)\n"}},
 		check{Cap: "const-group-hidden-spec-as-written", Flags: []string{"--internal=1"}, Contains: []string{
 			"\nconst (\n\tConfKindA ConfLevel = iota\n\tconfKindB = 7\n\tConfKindC\n\tconfKindD ConfLevel = iota * 10\n\tConfKindE\n)\n",
 			"\nconst (\n\tConfStepA = iota\n\tconfStepB\n\tConfStepC\n\tConfStepD\n)\n"}},
@@ -334,17 +334,17 @@ var fixtures = []fixture{
 		// after it that repeats iota is marked, though the spec it repeats
 		// is printed (ConfStepC is 2, not 1)
 		check{Cap: "const-group-hidden-implicit-spec-iota", Contains: []string{
-			"\nconst (\n\tConfStepA = iota\n\tConfStepC // repeats a hidden spec\n\tConfStepD\n)\n"}},
+			"\nconst (\n\tConfStepA = iota\n\tConfStepC // iota counts hidden specs\n\tConfStepD\n)\n"}},
 		// Before a comment at the end of the line the note is a block
 		// comment, so that the two read apart
 		check{Cap: "const-group-hidden-spec-note-and-comment", Flags: []string{"--comments=1"}, Contains: []string{
-			"\n\tConfStepC /* repeats a hidden spec */ // CONF_STEP_NOTE\n"}},
+			"\n\tConfStepC /* iota counts hidden specs */ // CONF_STEP_NOTE\n"}},
 		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"},
 			NotContains: []string{"CONF_GROUP_OPEN_NOTE"}},
 		// The comment after "const (" on its line stays in the group with
 		// its doc when the first spec, right below it, is hidden.
 		check{Cap: "const-group-open-note-with-hidden-first-spec", Flags: []string{"--comments=1"}, Contains: []string{
-			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel // repeats a hidden spec\n"}},
+			"\n// CONF_GROUP_DOC\nconst (\n\t// CONF_GROUP_OPEN_NOTE\n\t// CONF_SPEC_DOC\n\tConfLow ConfLevel // iota counts hidden specs\n"}},
 		// A spec with several names prints on one line, as written; a
 		// hidden name prints as _ in a const and in a var assigned from one
 		// call, as go doc prints it, and is left out of any other var with

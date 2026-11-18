@@ -421,13 +421,13 @@ func (f *GoFormatter) formatWithComments(w io.Writer, node ir.DistilledNode, ind
 	if len(trailing) == 0 && len(inner) == 0 {
 		return f.FormatNode(w, node, indent)
 	}
-	// A const's note that it repeats a hidden spec goes before the comments
+	// A const's note that iota counts hidden specs goes before the comments
 	// at the end of its line as a block comment, so that the two read apart
 	note := ""
-	if field, ok := node.(*ir.DistilledField); ok && field.RepeatsHidden && len(trailing) > 0 {
+	if field, ok := node.(*ir.DistilledField); ok && field.IotaCountsHidden && len(trailing) > 0 {
 		plain := *field
-		plain.RepeatsHidden = false
-		node, note = &plain, " /* "+repeatsHiddenNote+" */"
+		plain.IotaCountsHidden = false
+		node, note = &plain, " /* "+iotaCountsHiddenNote+" */"
 	}
 	var b strings.Builder
 	if fn, ok := node.(*ir.DistilledFunction); ok && fn.SourceSignature != "" && len(inner) > 0 {
@@ -590,8 +590,8 @@ func (f *GoFormatter) formatComment(w io.Writer, comment *ir.DistilledComment, i
 	return nil
 }
 
-// repeatsHiddenNote is the comment on a const marked RepeatsHidden.
-const repeatsHiddenNote = "repeats a hidden spec"
+// iotaCountsHiddenNote is the comment on a const marked IotaCountsHidden.
+const iotaCountsHiddenNote = "iota counts hidden specs"
 
 // formatField writes a const or var: in an open group (FormatNodes) as a
 // line of the group, Name [Type] [= Value], which a const without a value
@@ -606,10 +606,10 @@ func (f *GoFormatter) formatField(w io.Writer, field *ir.DistilledField, indent 
 	if field.DefaultValue != "" {
 		line += " = " + field.DefaultValue
 	}
-	if field.RepeatsHidden {
-		// Its value, from iota, is no expression printed before it; a
-		// block comment before a comment of the line (formatWithComments)
-		line += " // " + repeatsHiddenNote
+	if field.IotaCountsHidden {
+		// Its value is none the specs printed before it give; a block
+		// comment before a comment of the line (formatWithComments)
+		line += " // " + iotaCountsHiddenNote
 	}
 	if f.group != nil {
 		fmt.Fprintf(w, "%s%s\n", indent, line)

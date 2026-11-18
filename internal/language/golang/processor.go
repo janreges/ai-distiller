@@ -250,8 +250,8 @@ func hideSpecNames(stripped *ir.DistilledFile) {
 //     the source, hidden ones included, its value is none printed before
 //     it, whether the spec it repeats is removed (`_ Kind = iota; KindA`)
 //     or left (Third in `First = iota; second; Third`, which reads as 1
-//     but is 2): it takes that spec's type and is marked RepeatsHidden
-//     instead of taking the values (`KindA Kind // repeats a hidden spec`).
+//     but is 2): it takes that spec's type and is marked IotaCountsHidden
+//     instead of taking the values (`Third // iota counts hidden specs`).
 //
 // The consts left after it repeat it as written. original is the file
 // before stripping, stripped after; only the kept copies change.
@@ -310,7 +310,7 @@ func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
 			}
 			switch {
 			case iota:
-				shown.RepeatsHidden = true
+				shown.IotaCountsHidden = true
 			case k < len(values):
 				shown.DefaultValue = values[k]
 			}

@@ -599,9 +599,9 @@ func TestJSONStructuredFormatter_Spec(t *testing.T) {
 	assert.Equal(t, goSpecWant, specs)
 }
 
-func TestJSONStructuredFormatter_RepeatsHidden(t *testing.T) {
+func TestJSONStructuredFormatter_IotaCountsHidden(t *testing.T) {
 	var buf bytes.Buffer
-	require.NoError(t, NewJSONStructuredFormatter(Options{}).Format(&buf, goRepeatsHiddenFile()))
+	require.NoError(t, NewJSONStructuredFormatter(Options{}).Format(&buf, goIotaCountsHiddenFile()))
 	var out struct {
 		Structure struct {
 			Variables []map[string]interface{} `json:"variables"`
@@ -609,8 +609,8 @@ func TestJSONStructuredFormatter_RepeatsHidden(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
 	require.Len(t, out.Structure.Variables, 2)
-	assert.Nil(t, out.Structure.Variables[0]["repeats_hidden"])
-	assert.Equal(t, true, out.Structure.Variables[1]["repeats_hidden"])
+	assert.Nil(t, out.Structure.Variables[0]["iota_counts_hidden"])
+	assert.Equal(t, true, out.Structure.Variables[1]["iota_counts_hidden"])
 }
 
 func TestJSONStructuredFormatter_DeclGroup(t *testing.T) {

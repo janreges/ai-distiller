@@ -69,7 +69,7 @@ func TestGoDeclGroupInStructuredFormats(t *testing.T) {
 
 // The structured formats carry what the text gives the first const left
 // after a hidden spec when it repeats the expressions of a spec: its type,
-// and the hidden spec's value or, when that uses iota, repeats_hidden.
+// and the hidden spec's value or, when that uses iota, iota_counts_hidden.
 func TestGoRepeatedHiddenSpecInStructuredFormats(t *testing.T) {
 	out, stderr, code := aidRun(t, conformanceData(t), nil, "go/sample.go", "--stdout", "--summary-type=off", "--format", "jsonl")
 	require.Equal(t, 0, code, stderr)
@@ -82,7 +82,7 @@ func TestGoRepeatedHiddenSpecInStructuredFormats(t *testing.T) {
 			name == "ConfLow" || name == "ConfHigh") {
 			typ, _ := obj["field_type"].(string)
 			value, _ := obj["default"].(string)
-			repeats, _ := obj["repeats_hidden"].(bool)
+			repeats, _ := obj["iota_counts_hidden"].(bool)
 			got[name] = fmt.Sprintf("%s|%s|%v", typ, value, repeats)
 		}
 	}
@@ -100,10 +100,10 @@ func TestGoRepeatedHiddenSpecInStructuredFormats(t *testing.T) {
 	out, stderr, code = aidRun(t, conformanceData(t), nil, "go/sample.go", "--stdout", "--summary-type=off", "--format", "xml")
 	require.Equal(t, 0, code, stderr)
 	assert.Contains(t, out, `<field name="ConfKindE" visibility="public" modifiers="final" type="ConfLevel" decl_group="`)
-	assert.Contains(t, out, `" repeats_hidden="true"/>`)
+	assert.Contains(t, out, `" iota_counts_hidden="true"/>`)
 	out, stderr, code = aidRun(t, conformanceData(t), nil, "go/sample.go", "--stdout", "--summary-type=off", "--format", "json-structured")
 	require.Equal(t, 0, code, stderr)
-	assert.Equal(t, 3, strings.Count(out, `"repeats_hidden": true`))
+	assert.Equal(t, 3, strings.Count(out, `"iota_counts_hidden": true`))
 }
 
 // The structured formats give each name of a spec with several names the

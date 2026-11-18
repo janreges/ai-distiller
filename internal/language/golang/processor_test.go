@@ -120,7 +120,7 @@ func TestProcessWithOptions_ConstGroupWithHiddenSpecs(t *testing.T) {
 }
 
 // constLine is what a const has besides its name: its type, its value
-// after =, and "repeats" when it repeats a hidden spec using iota.
+// after =, and "repeats" when it is marked IotaCountsHidden.
 func constLine(f *ir.DistilledField) string {
 	var parts []string
 	if f.Type != nil {
@@ -129,7 +129,7 @@ func constLine(f *ir.DistilledField) string {
 	if f.DefaultValue != "" {
 		parts = append(parts, "= "+f.DefaultValue)
 	}
-	if f.RepeatsHidden {
+	if f.IotaCountsHidden {
 		parts = append(parts, "repeats")
 	}
 	return strings.Join(parts, " ")
