@@ -53,6 +53,29 @@ func TestPhpDocType(t *testing.T) {
 	}
 }
 
+// `array<T>` and `list<T>` print as `T[]`; a union, an intersection or a
+// nullable T is put in parentheses so that `[]` applies to all of it.
+func TestNormalizeArrayType(t *testing.T) {
+	p := &TreeSitterProcessor{}
+	for _, tc := range []struct{ in, want string }{
+		{"list<string>", "string[]"},
+		{"array< int >", "int[]"},
+		{"list<string|int>", "(string|int)[]"},
+		{"array<string|\\Illuminate\\Contracts\\Database\\Query\\Expression>", "(string|\\Illuminate\\Contracts\\Database\\Query\\Expression)[]"},
+		{"array<A&B>", "(A&B)[]"},
+		{"list<?Foo>", "(?Foo)[]"},
+		{"list<string | int>", "(string | int)[]"},
+		{"list<array<int|string>>", "array<int|string>[]"},
+		{"list<(A|B)>", "(A|B)[]"},
+		{"list<'a|b'>", "'a|b'[]"},
+		{"array<string, int|null>", "array<string, int|null>"},
+		{"array<int>|list<string>", "array<int>|list<string>"},
+		{"Collection<int|string>", "Collection<int|string>"},
+	} {
+		assert.Equal(t, tc.want, p.normalizeArrayType(tc.in), tc.in)
+	}
+}
+
 // After a name-first `@var $name`, the next word is a type only when it
 // reads as one; otherwise it starts the description.
 func TestReadsAsDocType(t *testing.T) {

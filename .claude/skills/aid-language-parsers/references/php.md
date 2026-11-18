@@ -28,6 +28,10 @@
   only when `internal/language/php/tree_sitter_processor.go#readsAsDocType`
   accepts it (keyword or pseudo-type, class name, `?T`, type syntax);
   otherwise it is the description and the property gets no type.
+  `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.normalizeArrayType`
+  prints a whole `array<T>` or `list<T>` as `T[]`, putting a union,
+  intersection or nullable `T` in parentheses (`(string|int)[]`,
+  `(?Foo)[]`); an associative `array<K, V>` stays as written.
 - Dispatch: `internal/language/php/tree_sitter_processor.go#TreeSitterProcessor.processNode`
   handles the declaration node types and recurses into any other type. An
   `attribute_list` (`#[...]`) is held and attached to the next declaration as

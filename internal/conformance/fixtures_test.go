@@ -561,6 +561,10 @@ var fixtures = []fixture{
 		// `array< int >` prints as `int[]`, not ` int []`.
 		check{Cap: "phpdoc-spaced-array-generic", Contains: []string{
 			"    public int[] $confSpacedIds;\n"}},
+		// An array of a union keeps the union together: `(string|int)[]`,
+		// never `string|int[]`.
+		check{Cap: "phpdoc-array-of-union", Contains: []string{
+			"    public (string|int)[] $confMixedKeys;\n"}},
 		// A private constructor without parameters prints with --private=1
 		// (the class is not instantiable from outside); a public one never.
 		check{Cap: "private-empty-constructor", Flags: []string{"--private=1"}, Contains: []string{

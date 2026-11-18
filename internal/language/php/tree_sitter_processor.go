@@ -415,6 +415,34 @@ func closingAngle(s string, open int) int {
 	return -1
 }
 
+// arrayElementType returns the element type t as it is written before a `[]`
+// suffix: a union or an intersection outside brackets and quotes, or a
+// nullable type, is put in parentheses, because `string|int[]` reads as
+// `string|(int[])` and `?Foo[]` as `?(Foo[])`.
+func arrayElementType(t string) string {
+	if strings.HasPrefix(t, "?") {
+		return "(" + t + ")"
+	}
+	depth := 0
+	for i := 0; i < len(t); i++ {
+		switch c := t[i]; c {
+		case '\'', '"':
+			if j := strings.IndexByte(t[i+1:], c); j >= 0 {
+				i += j + 1
+			}
+		case '<', '(', '[', '{':
+			depth++
+		case '>', ')', ']', '}':
+			depth--
+		case '|', '&':
+			if depth == 0 {
+				return "(" + t + ")"
+			}
+		}
+	}
+	return t
+}
+
 // normalizeArrayType normalizes array type notation from PHPDoc
 // Converts array<User> to User[], keeps User[] as is
 // For associative arrays like array<string, User>, keeps the full notation
@@ -439,7 +467,7 @@ func (p *TreeSitterProcessor) normalizeArrayType(typeName string) string {
 			}
 
 			// Simple array, convert to []
-			return innerType + "[]"
+			return arrayElementType(innerType) + "[]"
 		}
 	}
 

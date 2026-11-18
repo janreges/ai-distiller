@@ -907,6 +907,43 @@ class Docs {
 	}
 }
 
+// An array of a union, an intersection or a nullable type prints with the
+// element type in parentheses: `string|int[]` would read as "a string or an
+// array of int".
+func TestPHP_DocblockArrayOfUnionIsGrouped(t *testing.T) {
+	src := `<?php
+class Q {
+    /**
+     * @param string|null $queue
+     * @return list<string|int>
+     */
+    public function ids($queue = null) {}
+
+    /** @param array<string|\Illuminate\Contracts\Database\Query\Expression> $columns The columns */
+    public function columnize(array $columns): string {}
+
+    /** @var list<?Foo> */
+    public $maybe;
+
+    /** @var array<A&B> */
+    public $both;
+
+    /** @var list<array<int|string>> */
+    public $nested;
+}
+`
+	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
+	for _, want := range []string{
+		"    public ids(string|null $queue = null): (string|int)[]\n",
+		"    public columnize((string|\\Illuminate\\Contracts\\Database\\Query\\Expression)[] $columns): string\n",
+		"    public (?Foo)[] $maybe;\n",
+		"    public (A&B)[] $both;\n",
+		"    public array<int|string>[] $nested;\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+}
+
 // `array< int >` written with spaces inside its brackets prints as `int[]`,
 // like `array<int>`.
 func TestPHP_DocblockSpacedArrayGeneric(t *testing.T) {
