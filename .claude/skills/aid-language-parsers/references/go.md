@@ -95,7 +95,9 @@
   its values (`KindC = 7` of `KindA Kind = iota; kindB = 7; KindC`), or,
   when they use `iota`, which counts the removed specs too, the type and
   `RepeatsHidden` (`KindA Kind // repeats a hidden spec` of
-  `_ Kind = iota; KindA`;
+  `_ Kind = iota; KindA`), as does the first const left after a removed
+  spec without values when it repeats `iota` of a spec left (`Third` of
+  `First = iota; second; Third`, which is 2;
   `internal/language/golang/processor.go#keepRepeatedConsts`), and the
   group's doc and the comment after
   `const (` on its line, which the stripper drops with a removed first spec,

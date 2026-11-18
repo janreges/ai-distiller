@@ -25,6 +25,13 @@ const ( // in order of rights
 	RoleBlocked
 )
 
+// The steps of a login.
+const (
+	StepStart = iota
+	stepCheck
+	StepDone
+)
+
 // The errors of NewUser.
 var (
 	ErrNoName = errors.New("no name") // the name is empty

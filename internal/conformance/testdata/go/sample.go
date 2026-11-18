@@ -128,6 +128,13 @@ const (
 	ConfKindE
 )
 
+const (
+	ConfStepA = iota
+	confStepB
+	ConfStepC
+	ConfStepD
+)
+
 var ConfHead, confTail = confSplit()
 
 const ConfX, ConfY = 1, 2

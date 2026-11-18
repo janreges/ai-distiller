@@ -19,6 +19,12 @@ const (
 	RoleBlocked Role = -1
 )
 
+// The steps of a login.
+const (
+	StepStart = iota
+	StepDone // repeats a hidden spec
+)
+
 // The errors of NewUser.
 var (
 	ErrNoName = errors.New("no name")

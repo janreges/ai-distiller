@@ -238,14 +238,21 @@ func hideSpecNames(stripped *ir.DistilledFile) {
 	}
 }
 
-// keepRepeatedConsts mends the first const left of a group that repeats
-// the expressions of a spec the stripper removed (a const spec without a
-// type or values: KindC in `KindA Kind = iota; kindB = 7; KindC`), which
-// would read as repeating the spec printed before it. It takes the removed
-// spec's type, as go doc gives it (go/doc's filterSpecList), and its values
-// (`KindC = 7`), unless they use iota, which counts the specs of the
-// source, hidden ones included: then it is marked RepeatsHidden instead
-// (`KindA Kind // repeats a hidden spec` after a hidden `_ Kind = iota`).
+// keepRepeatedConsts mends the first const left of a group after one or
+// more specs the stripper removed, when it repeats the expressions of a
+// spec before it (a const spec without a type or values), so that it does
+// not read as something else:
+//   - when it repeats a removed spec (KindC in `KindA Kind = iota;
+//     kindB = 7; KindC`), it would read as repeating the spec printed
+//     before it: it takes the removed spec's type, as go doc gives it
+//     (go/doc's filterSpecList), and its values (`KindC = 7`);
+//   - when the expressions it repeats use iota, which counts the specs of
+//     the source, hidden ones included, its value is none printed before
+//     it, whether the spec it repeats is removed (`_ Kind = iota; KindA`)
+//     or left (Third in `First = iota; second; Third`, which reads as 1
+//     but is 2): it takes that spec's type and is marked RepeatsHidden
+//     instead of taking the values (`KindA Kind // repeats a hidden spec`).
+//
 // The consts left after it repeat it as written. original is the file
 // before stripping, stripped after; only the kept copies change.
 func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
@@ -258,10 +265,11 @@ func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
 	var group *ir.Location
 	var repeated []*ir.DistilledField // the spec with values the next specs repeat
 	removed := false                  // it is removed, and no spec was left since
+	hidden := false                   // a spec was removed since the last one left
 	for _, spec := range constSpecs(original.Children) {
 		first := spec[0]
 		if group == nil || *group != *first.DeclGroup {
-			group, repeated, removed = first.DeclGroup, nil, false
+			group, repeated, removed, hidden = first.DeclGroup, nil, false, false
 		}
 		var left []*ir.DistilledField
 		for _, field := range spec {
@@ -270,15 +278,24 @@ func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
 			}
 		}
 		if values := specValues(spec); len(values) > 0 {
-			repeated, removed = spec, len(left) == 0
+			repeated, removed, hidden = spec, len(left) == 0, len(left) == 0
 			continue
 		}
-		if len(left) == 0 || !removed || repeated == nil {
+		if len(left) == 0 {
+			hidden = true
 			continue
 		}
-		removed = false
+		after := hidden
+		hidden = false
+		if repeated == nil || !after {
+			continue
+		}
 		values := specValues(repeated)
 		iota := usesIota(values)
+		if !removed && !iota {
+			continue // it repeats the spec printed before it, values and all
+		}
+		removed = false
 		var multi *ir.DeclSpec // the copy of the Spec of a multi-name one
 		if !iota && first.Spec != nil {
 			multi = &ir.DeclSpec{Names: first.Spec.Names, Values: values}

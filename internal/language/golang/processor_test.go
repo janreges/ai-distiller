@@ -161,6 +161,21 @@ func TestProcessWithOptions_ConstRepeatsHiddenSpec(t *testing.T) {
 		consts("package m\n\nconst (\n\t_, _ = iota, iota\n\tX, y\n\tz, W\n)\n"))
 	assert.Equal(t, map[string]string{"P": "= 1 P,_ = 1,2"},
 		consts("package m\n\nconst (\n\tp, q = 1, 2\n\tP, r\n)\n"))
+
+	// The final review's input (go1/consts.go): a hidden spec without
+	// values before a const that repeats iota counts too, so that const is
+	// marked, with the type when typed, whether the spec it repeats is
+	// left (Third is 2, not 1) or removed (KindC is 3); the one after it
+	// repeats it as written
+	assert.Equal(t, map[string]string{"First": "= iota", "Third": "repeats"},
+		consts("package k\n\nconst (\n\tFirst = iota\n\tsecond\n\tThird\n)\n"))
+	assert.Equal(t, map[string]string{"KindA": "Kind repeats", "KindC": "Kind repeats"},
+		consts("package k\n\ntype Kind int\n\nconst (\n\t_ Kind = iota\n\tKindA\n\tkindB\n\tKindC\n)\n"))
+	assert.Equal(t, map[string]string{"ILLEGAL": "Token = iota", "EOF": "", "IDENT": "Token repeats", "INT": ""},
+		consts("package token\n\ntype Token int\n\nconst (\n\tILLEGAL Token = iota\n\tEOF\n\n\tliteral_beg\n\tIDENT\n\tINT\n)\n"))
+	// Without iota a hidden spec without values changes no value
+	assert.Equal(t, map[string]string{"Seven": "= 7", "AlsoSeven": ""},
+		consts("package k\n\nconst (\n\tSeven = 7\n\tseven\n\tAlsoSeven\n)\n"))
 }
 
 func TestProcessWithOptions_GroupOpeningComment(t *testing.T) {

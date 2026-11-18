@@ -328,7 +328,13 @@ var fixtures = []fixture{
 		check{Cap: "const-group-hidden-spec-value", Contains: []string{
 			"\nconst (\n\tConfKindA ConfLevel = iota\n\tConfKindC = 7\n\tConfKindE ConfLevel // repeats a hidden spec\n)\n"}},
 		check{Cap: "const-group-hidden-spec-as-written", Flags: []string{"--internal=1"}, Contains: []string{
-			"\nconst (\n\tConfKindA ConfLevel = iota\n\tconfKindB = 7\n\tConfKindC\n\tconfKindD ConfLevel = iota * 10\n\tConfKindE\n)\n"}},
+			"\nconst (\n\tConfKindA ConfLevel = iota\n\tconfKindB = 7\n\tConfKindC\n\tconfKindD ConfLevel = iota * 10\n\tConfKindE\n)\n",
+			"\nconst (\n\tConfStepA = iota\n\tconfStepB\n\tConfStepC\n\tConfStepD\n)\n"}},
+		// A hidden spec without values counts for iota too: the const left
+		// after it that repeats iota is marked, though the spec it repeats
+		// is printed (ConfStepC is 2, not 1)
+		check{Cap: "const-group-hidden-implicit-spec-iota", Contains: []string{
+			"\nconst (\n\tConfStepA = iota\n\tConfStepC // repeats a hidden spec\n\tConfStepD\n)\n"}},
 		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"},
 			NotContains: []string{"CONF_GROUP_OPEN_NOTE"}},
 		// The comment after "const (" on its line stays in the group with
