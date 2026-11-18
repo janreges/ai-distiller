@@ -32,6 +32,13 @@ const (
 	StepDone // logged in
 )
 
+// The units of a name's size.
+const (
+	_  = iota
+	KB = 1 << (10 * iota)
+	MB
+)
+
 // The errors of NewUser.
 var (
 	ErrNoName = errors.New("no name") // the name is empty

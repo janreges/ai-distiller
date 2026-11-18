@@ -341,12 +341,12 @@ type DistilledField struct {
 	// spec declares several names (var a, b = f()); every name's field
 	// shares it. Nil for a spec with one name.
 	Spec *DeclSpec `json:"spec,omitempty"`
-	// IotaCountsHidden marks a Go const, the first left after a hidden spec,
-	// that repeats expressions using iota, of a hidden spec or of one
-	// printed before it: iota counts the specs of the source, hidden ones
-	// included, so its value is none the specs printed before it give. It
-	// has the repeated spec's type but no value
-	// (internal/language/golang/processor.go#keepRepeatedConsts).
+	// IotaCountsHidden marks a Go const of a group, the first left after
+	// hidden specs whose value, its own or the one it repeats, uses iota:
+	// iota counts the specs of the source, hidden ones included, so its
+	// value is none the specs printed before it give. It keeps its own
+	// value; one that repeats expressions has the repeated spec's type and
+	// no value (internal/language/golang/processor.go#keepRepeatedConsts).
 	IotaCountsHidden bool `json:"iota_counts_hidden,omitempty"`
 	// Property-specific fields (mainly for C#)
 	IsProperty       bool        `json:"is_property,omitempty"`

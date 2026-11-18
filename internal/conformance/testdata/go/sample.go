@@ -135,6 +135,12 @@ const (
 	ConfStepD
 )
 
+const (
+	_                = iota
+	ConfKB ConfLevel = 1 << (10 * iota)
+	ConfMB
+)
+
 var ConfHead, confTail = confSplit()
 
 const ConfX, ConfY = 1, 2

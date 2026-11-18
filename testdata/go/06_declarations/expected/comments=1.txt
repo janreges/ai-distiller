@@ -28,6 +28,12 @@ const (
 	StepDone /* iota counts hidden specs */ // logged in
 )
 
+// The units of a name's size.
+const (
+	KB = 1 << (10 * iota) // iota counts hidden specs
+	MB
+)
+
 // The errors of NewUser.
 var (
 	ErrNoName = errors.New("no name") // the name is empty

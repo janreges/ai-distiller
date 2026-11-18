@@ -339,6 +339,11 @@ var fixtures = []fixture{
 		// comment, so that the two read apart
 		check{Cap: "const-group-hidden-spec-note-and-comment", Flags: []string{"--comments=1"}, Contains: []string{
 			"\n\tConfStepC /* iota counts hidden specs */ // CONF_STEP_NOTE\n"}},
+		// A const's own value using iota counts the hidden specs too: the
+		// first such const left after them is marked and keeps its value
+		// (ConfKB is 1024, not 1)
+		check{Cap: "const-group-hidden-spec-own-iota", Contains: []string{
+			"\nconst (\n\tConfKB ConfLevel = 1 << (10 * iota) // iota counts hidden specs\n\tConfMB\n)\n"}},
 		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"},
 			NotContains: []string{"CONF_GROUP_OPEN_NOTE"}},
 		// The comment after "const (" on its line stays in the group with

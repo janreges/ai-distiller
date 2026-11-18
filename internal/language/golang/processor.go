@@ -238,22 +238,23 @@ func hideSpecNames(stripped *ir.DistilledFile) {
 	}
 }
 
-// keepRepeatedConsts mends the first const left of a group after one or
-// more specs the stripper removed, when it repeats the expressions of a
-// spec before it (a const spec without a type or values), so that it does
-// not read as something else:
-//   - when it repeats a removed spec (KindC in `KindA Kind = iota;
-//     kindB = 7; KindC`), it would read as repeating the spec printed
-//     before it: it takes the removed spec's type, as go doc gives it
-//     (go/doc's filterSpecList), and its values (`KindC = 7`);
-//   - when the expressions it repeats use iota, which counts the specs of
-//     the source, hidden ones included, its value is none printed before
-//     it, whether the spec it repeats is removed (`_ Kind = iota; KindA`)
-//     or left (Third in `First = iota; second; Third`, which reads as 1
-//     but is 2): it takes that spec's type and is marked IotaCountsHidden
-//     instead of taking the values (`Third // iota counts hidden specs`).
+// keepRepeatedConsts mends the consts left of a group after specs the
+// stripper removed, so that none reads as something else:
+//   - the first const left that repeats the expressions of a removed spec
+//     (a const spec without a type or values: KindC in `KindA Kind = iota;
+//     kindB = 7; KindC`) would read as repeating the spec printed before
+//     it: it takes the removed spec's type, as go doc gives it (go/doc's
+//     filterSpecList), and its values (`KindC = 7`);
+//   - iota counts the specs of the source, hidden ones included, so the
+//     first const left after removed specs whose value, its own or the one
+//     it repeats, uses iota has a value that none of the specs printed
+//     before it gives (Third in `First = iota; second; Third` reads as 1
+//     but is 2): it is marked IotaCountsHidden, keeping its own value as
+//     written (`KB ByteSize = 1 << (10 * iota)` after `_ = iota`) or
+//     taking the repeated spec's type instead of its values
+//     (`Third // iota counts hidden specs`).
 //
-// The consts left after it repeat it as written. original is the file
+// The consts left after it count from it as written. original is the file
 // before stripping, stripped after; only the kept copies change.
 func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
 	kept := make(map[ir.Location]*ir.DistilledField)
@@ -265,7 +266,7 @@ func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
 	var group *ir.Location
 	var repeated []*ir.DistilledField // the spec with values the next specs repeat
 	removed := false                  // it is removed, and no spec was left since
-	hidden := false                   // a spec was removed since the last one left
+	hidden := false                   // a spec was removed since the last const left that uses iota
 	for _, spec := range constSpecs(original.Children) {
 		first := spec[0]
 		if group == nil || *group != *first.DeclGroup {
@@ -277,25 +278,36 @@ func keepRepeatedConsts(original, stripped *ir.DistilledFile) {
 				left = append(left, shown)
 			}
 		}
-		if values := specValues(spec); len(values) > 0 {
-			repeated, removed, hidden = spec, len(left) == 0, len(left) == 0
-			continue
-		}
+		own := specValues(spec)
 		if len(left) == 0 {
 			hidden = true
+			if len(own) > 0 {
+				repeated, removed = spec, true
+			}
 			continue
 		}
-		after := hidden
-		hidden = false
-		if repeated == nil || !after {
+		if len(own) > 0 {
+			repeated, removed = spec, false
+			if hidden && usesIota(own) {
+				hidden = false
+				for _, shown := range left {
+					shown.IotaCountsHidden = true
+				}
+			}
+			continue
+		}
+		if repeated == nil {
 			continue
 		}
 		values := specValues(repeated)
 		iota := usesIota(values)
-		if !removed && !iota {
+		if mend := removed || iota && hidden; !mend {
 			continue // it repeats the spec printed before it, values and all
 		}
 		removed = false
+		if iota {
+			hidden = false
+		}
 		var multi *ir.DeclSpec // the copy of the Spec of a multi-name one
 		if !iota && first.Spec != nil {
 			multi = &ir.DeclSpec{Names: first.Spec.Names, Values: values}

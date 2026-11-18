@@ -92,7 +92,7 @@ func TestProcessWithOptions_ConstGroupWithHiddenSpecs(t *testing.T) {
 	// then it is marked; one after a const left stays as written. The
 	// group's doc stays while a spec of it is left.
 	consts, docs := run(public)
-	assert.Equal(t, map[string]string{"KindA": "Kind repeats", "KindB": "", "KindD": "= 7", "KindG": "Kind = 9"}, consts)
+	assert.Equal(t, map[string]string{"KindA": "Kind marked", "KindB": "", "KindD": "= 7", "KindG": "Kind = 9"}, consts)
 	assert.Equal(t, []string{"Kinds of things."}, docs)
 
 	// Nothing is hidden: everything as written
@@ -120,7 +120,8 @@ func TestProcessWithOptions_ConstGroupWithHiddenSpecs(t *testing.T) {
 }
 
 // constLine is what a const has besides its name: its type, its value
-// after =, and "repeats" when it is marked IotaCountsHidden.
+// after =, and "marked" when it is marked IotaCountsHidden (iota counts
+// hidden specs).
 func constLine(f *ir.DistilledField) string {
 	var parts []string
 	if f.Type != nil {
@@ -130,7 +131,7 @@ func constLine(f *ir.DistilledField) string {
 		parts = append(parts, "= "+f.DefaultValue)
 	}
 	if f.IotaCountsHidden {
-		parts = append(parts, "repeats")
+		parts = append(parts, "marked")
 	}
 	return strings.Join(parts, " ")
 }
@@ -157,7 +158,7 @@ func TestProcessWithOptions_ConstRepeatsHiddenSpec(t *testing.T) {
 		consts("package k\n\ntype Kind int\n\nconst (\n\tKindA Kind = iota\n\tkindB = 7\n\tKindC\n)\n"))
 
 	// Specs with several names: the values per place, or the mark
-	assert.Equal(t, map[string]string{"X": "repeats X,_ = ", "W": " _,W = "},
+	assert.Equal(t, map[string]string{"X": "marked X,_ = ", "W": " _,W = "},
 		consts("package m\n\nconst (\n\t_, _ = iota, iota\n\tX, y\n\tz, W\n)\n"))
 	assert.Equal(t, map[string]string{"P": "= 1 P,_ = 1,2"},
 		consts("package m\n\nconst (\n\tp, q = 1, 2\n\tP, r\n)\n"))
@@ -167,15 +168,30 @@ func TestProcessWithOptions_ConstRepeatsHiddenSpec(t *testing.T) {
 	// marked, with the type when typed, whether the spec it repeats is
 	// left (Third is 2, not 1) or removed (KindC is 3); the one after it
 	// repeats it as written
-	assert.Equal(t, map[string]string{"First": "= iota", "Third": "repeats"},
+	assert.Equal(t, map[string]string{"First": "= iota", "Third": "marked"},
 		consts("package k\n\nconst (\n\tFirst = iota\n\tsecond\n\tThird\n)\n"))
-	assert.Equal(t, map[string]string{"KindA": "Kind repeats", "KindC": "Kind repeats"},
+	assert.Equal(t, map[string]string{"KindA": "Kind marked", "KindC": "Kind marked"},
 		consts("package k\n\ntype Kind int\n\nconst (\n\t_ Kind = iota\n\tKindA\n\tkindB\n\tKindC\n)\n"))
-	assert.Equal(t, map[string]string{"ILLEGAL": "Token = iota", "EOF": "", "IDENT": "Token repeats", "INT": ""},
+	assert.Equal(t, map[string]string{"ILLEGAL": "Token = iota", "EOF": "", "IDENT": "Token marked", "INT": ""},
 		consts("package token\n\ntype Token int\n\nconst (\n\tILLEGAL Token = iota\n\tEOF\n\n\tliteral_beg\n\tIDENT\n\tINT\n)\n"))
 	// Without iota a hidden spec without values changes no value
 	assert.Equal(t, map[string]string{"Seven": "= 7", "AlsoSeven": ""},
 		consts("package k\n\nconst (\n\tSeven = 7\n\tseven\n\tAlsoSeven\n)\n"))
+
+	// A const's own value using iota counts the hidden specs too: the
+	// first such const left after them is marked and keeps its value
+	// (KB is 1024, not 1); the ones after it count from it
+	assert.Equal(t, map[string]string{"KB": "ByteSize = 1 << (10 * iota) marked", "MB": ""},
+		consts("package k\n\ntype ByteSize int\n\nconst (\n\t_ = iota\n\tKB ByteSize = 1 << (10 * iota)\n\tMB\n)\n"))
+	// ... also when consts without iota are left between (Y is 2, not 1),
+	// and after a hidden value that a const left takes (D is 3, not 2)
+	assert.Equal(t, map[string]string{"X": "= 5", "Y": "= iota marked", "Z": ""},
+		consts("package k\n\nconst (\n\t_ = iota\n\tX = 5\n\tY = iota\n\tZ\n)\n"))
+	assert.Equal(t, map[string]string{"A": "= iota", "C": "= 7", "D": "= iota marked"},
+		consts("package k\n\nconst (\n\tA = iota\n\tb = 7\n\tC\n\tD = iota\n)\n"))
+	// A const's own value without iota is not marked
+	assert.Equal(t, map[string]string{"Two": "= 2", "Three": ""},
+		consts("package k\n\nconst (\n\tone = iota\n\tTwo = 2\n\tThree\n)\n"))
 
 	// The final review's input (go1/consts.go, groups eight and nine): only
 	// the predeclared iota counts, not a name selected from a package or
@@ -184,7 +200,7 @@ func TestProcessWithOptions_ConstRepeatsHiddenSpec(t *testing.T) {
 		consts("package k\n\nconst (\n\tx = pkg.iota\n\tX\n)\n"))
 	assert.Equal(t, map[string]string{"Name": `= "iota"`},
 		consts("package k\n\nconst (\n\tname = \"iota\"\n\tName\n)\n"))
-	assert.Equal(t, map[string]string{"Y": "repeats"},
+	assert.Equal(t, map[string]string{"Y": "marked"},
 		consts("package k\n\nconst (\n\ty = pkg. /* sel */ iota + iota\n\tY\n)\n"))
 }
 
