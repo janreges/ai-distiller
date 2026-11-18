@@ -80,7 +80,11 @@ PHP API docblocks (`Extensions.PHP.IsAPIDocblock`) are kept whatever
 name; a name containing `::` (a C++ out-of-class definition) is also matched by
 the part after the last `::`, and a JavaScript or TypeScript accessor or
 generator, whose IR name is `get size`, `set size` or `*items`, also by its
-bare name (`size`, `items`; `internal/stripper/stripper.go#bareMemberName`). A function keeps its `Implementation` when its
+bare name (`size`, `items`; `internal/stripper/stripper.go#bareMemberName`),
+and a computed or quoted member name (`[Symbol.iterator]`, `'quoted-key'`) also
+by the text inside its brackets or quotes
+(`internal/stripper/stripper.go#innerMemberName`), since a glob reads `[` as a
+character class. A function keeps its `Implementation` when its
 name matches or when it lies inside a class, struct, interface or enum whose
 name matches, nested types included
 (`internal/stripper/stripper.go#Stripper.visitTypeMembers`): a Java default

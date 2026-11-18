@@ -797,18 +797,6 @@ func (p *ASTParser) parseMethod(node *sitter.Node) *ir.DistilledFunction {
 			method.Modifiers = append(method.Modifiers, ir.ModifierReadonly)
 		case "?":
 			method.Modifiers = append(method.Modifiers, ir.ModifierOptional)
-		case "property_name":
-			if nameChild := child.Child(0); nameChild != nil {
-				if nameChild.Kind() == "identifier" || nameChild.Kind() == "property_identifier" {
-					method.Name = p.nodeText(nameChild)
-				}
-			}
-		case "property_identifier":
-			method.Name = p.nodeText(child)
-		case "private_property_identifier":
-			// #name method or accessor: keep the name and mark it private
-			method.Name = p.nodeText(child)
-			method.Visibility = ir.VisibilityPrivate
 		case "type_parameters":
 			method.TypeParams = p.parseTypeParameters(child)
 		case "formal_parameters":
@@ -819,9 +807,22 @@ func (p *ASTParser) parseMethod(node *sitter.Node) *ir.DistilledFunction {
 			method.Implementation = p.nodeText(child)
 		}
 	}
-	method.Name = p.accessorName(node, method.Name)
+	method.Name = p.accessorName(node, p.memberName(node))
+	if name := node.ChildByFieldName("name"); name != nil && name.Kind() == "private_property_identifier" {
+		method.Visibility = ir.VisibilityPrivate // #name: a private method or accessor
+	}
 
 	return method
+}
+
+// memberName returns the name of a method, method signature or property
+// signature as written, on one line (esutil.OneLine): a name, #name,
+// 'quoted', "quoted", a number or [computed].
+func (p *ASTParser) memberName(node *sitter.Node) string {
+	if name := node.ChildByFieldName("name"); name != nil {
+		return esutil.OneLine(name, p.source)
+	}
+	return ""
 }
 
 // parseMethodSignature parses method signatures (in interfaces)
@@ -856,14 +857,6 @@ func (p *ASTParser) parseMethodSignature(node *sitter.Node) *ir.DistilledFunctio
 			method.Modifiers = append(method.Modifiers, ir.ModifierAbstract)
 		case "?":
 			method.Modifiers = append(method.Modifiers, ir.ModifierOptional)
-		case "property_name":
-			if nameChild := child.Child(0); nameChild != nil {
-				if nameChild.Kind() == "identifier" || nameChild.Kind() == "property_identifier" {
-					method.Name = p.nodeText(nameChild)
-				}
-			}
-		case "property_identifier":
-			method.Name = p.nodeText(child)
 		case "type_parameters":
 			method.TypeParams = p.parseTypeParameters(child)
 		case "formal_parameters":
@@ -872,7 +865,7 @@ func (p *ASTParser) parseMethodSignature(node *sitter.Node) *ir.DistilledFunctio
 			method.Returns = p.typeFromAnnotation(child)
 		}
 	}
-	method.Name = p.accessorName(node, method.Name)
+	method.Name = p.accessorName(node, p.memberName(node))
 
 	return method
 }
@@ -1090,18 +1083,11 @@ func (p *ASTParser) parsePropertySignature(node *sitter.Node) *ir.DistilledField
 			field.Modifiers = append(field.Modifiers, ir.ModifierReadonly)
 		case "?":
 			field.Modifiers = append(field.Modifiers, ir.ModifierOptional)
-		case "property_name":
-			if nameChild := child.Child(0); nameChild != nil {
-				if nameChild.Kind() == "identifier" || nameChild.Kind() == "property_identifier" {
-					field.Name = p.nodeText(nameChild)
-				}
-			}
-		case "property_identifier":
-			field.Name = p.nodeText(child)
 		case "type_annotation":
 			field.Type = p.typeFromAnnotation(child)
 		}
 	}
+	field.Name = p.memberName(node)
 
 	return field
 }

@@ -41,12 +41,19 @@ type Options struct {
 // first "<". Every candidate the name had before the generic cut stays one.
 // A JavaScript or TypeScript accessor or generator, whose name carries its
 // keyword or star ("get size", "set size", "*items"), also matches by its
-// bare name ("size", "items"). With an ExpandTracker every pattern that
-// matches is recorded.
+// bare name ("size", "items"), and a computed or quoted member name by the
+// text inside its brackets or quotes ("[Symbol.iterator]" by
+// "Symbol.iterator", "'quoted-key'" by "quoted-key"), as a glob reads `[`
+// as the start of a character class. With an ExpandTracker every pattern
+// that matches is recorded.
 func (o Options) shouldExpand(name string) bool {
 	candidates := []string{name}
-	if bare := bareMemberName(name); bare != name {
+	bare := bareMemberName(name)
+	if bare != name {
 		candidates = append(candidates, bare)
+	}
+	if inner := innerMemberName(bare); inner != bare {
+		candidates = append(candidates, inner)
 	}
 	if i := strings.LastIndex(name, "::"); i >= 0 {
 		candidates = append(candidates, name[i+2:])
@@ -108,6 +115,20 @@ func bareMemberName(name string) string {
 		}
 	}
 	return strings.TrimPrefix(name, "*")
+}
+
+// innerMemberName returns the text inside the brackets of a computed member
+// name ("[Symbol.iterator]") or the quotes of a quoted one ("'quoted-key'"),
+// or name itself.
+func innerMemberName(name string) string {
+	if len(name) < 2 {
+		return name
+	}
+	first, last := name[0], name[len(name)-1]
+	if (first == '[' && last == ']') || ((first == '\'' || first == '"') && last == first) {
+		return strings.TrimSpace(name[1 : len(name)-1])
+	}
+	return name
 }
 
 // memberName returns name after its last "::" that is outside angle brackets

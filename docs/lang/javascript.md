@@ -198,7 +198,7 @@ a variable" below).
 - ✅ **Generator functions** print `function* name()` (`async function* name()`), generator methods `*name()` (`async *name()`, `static *name()`)
 - ✅ **JSDoc type extraction** for parameters, return values and variables (`@type`)
 - ✅ **Private members** detection: `#private` names, and class members whose name starts with `_` unless their JSDoc says `@public`
-- ✅ **Class field names** print as written: `'quoted-key' = 4`, `[computed] = 5`, `123 = 6`; a computed name written over lines joins on one line (`[Symbol.for("k")] = 9`), as does a parameter or its default (`m(a = [1,,])`; a comma after a hole stays)
+- ✅ **Class member names** print as written: fields `'quoted-key' = 4`, `[computed] = 5`, `123 = 6`, methods and accessors `[Symbol.iterator]()`, `get [k]()`, `'quoted-key'()`, `7()` (a computed method name printed in two pairs of brackets, `[[Symbol.iterator]]()`, and a quoted or numeric one was empty); a computed name written over lines joins on one line (`[Symbol.for("k")] = 9`), as does a parameter or its default (`m(a = [1,,])`; a comma after a hole stays). `--expand` matches a computed or quoted name by the text inside its brackets or quotes as well (`--expand Symbol.iterator` expands `[Symbol.iterator]()`), since a glob reads `[` as the start of a character class
 - ✅ **JSDoc blocks** printed by default above the declaration they document; `//` and `/* */` comments with `--comments=1`
 
 ### Partially Supported Features
@@ -221,7 +221,7 @@ JavaScript's dynamic nature means some patterns cannot be statically analyzed:
 - Dynamic property access: `obj[variable]`
 - Runtime module loading: `require(moduleName)`
 - eval() and Function constructor usage
-- Computed property names (except in method definitions)
+- Computed property names: a class member's prints as written (`[Symbol.iterator]()`, `[KEY] = 1`), its expression is not evaluated
 
 ## Real Examples
 

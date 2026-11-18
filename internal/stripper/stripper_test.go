@@ -1017,6 +1017,17 @@ func TestShouldExpand_AccessorAndGenerator(t *testing.T) {
 		{"get", "get", true},
 		{"set", "set size", false},
 		{"items", "**items", false},
+		// A computed or quoted name also matches by the text inside its
+		// brackets or quotes (a glob reads `[` as a character class).
+		{"Symbol.iterator", "[Symbol.iterator]", true},
+		{"Symbol.*", "*[Symbol.iterator]", true},
+		{"k", "get [k]", true},
+		{`\[k\]`, "get [k]", true},
+		{"quoted-key", "'quoted-key'", true},
+		{"dq", `"dq"`, true},
+		{"'quoted-key'", "'quoted-key'", true},
+		{"Symbol", "[Symbol.iterator]", false},
+		{"x", "[x", false},
 	}
 	for _, tc := range cases {
 		o := Options{ExpandSymbols: []string{tc.pattern}}

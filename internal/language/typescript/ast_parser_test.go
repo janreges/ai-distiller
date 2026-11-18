@@ -144,6 +144,40 @@ func TestTS_ClassFieldNameAsWritten(t *testing.T) {
 		"public foo = bar", "public obs = 3", "private p = 1"}, got)
 }
 
+// A method, abstract method, accessor or interface member with a quoted,
+// computed or numeric name keeps it as written, on one line (they printed
+// an empty name: `public ()`, `property : string`), and its visibility.
+func TestTS_MemberNameAsWritten(t *testing.T) {
+	f := parseTS(t, "export abstract class A {\n  [Symbol.iterator](): Iterator<number> { return null; }\n  [\n    Symbol.asyncIterator\n  ]() {}\n"+
+		"  get [k](): number { return 1; }\n  set [k](v: number) {}\n  'quoted-key'() {}\n  7() {}\n  static async *[gen]() {}\n"+
+		"  private [p]() {}\n  protected abstract 'q'(): void;\n  abstract [k2](): void;\n  #h() {}\n}\n"+
+		"export interface I {\n  'quoted-key': string;\n  \"dq\"?: number;\n  123: boolean;\n  readonly [\n    sym\n  ]: string;\n"+
+		"  [Symbol.iterator](): Iterator<number>;\n  'm-q'(a: string): void;\n  42(): void;\n  get [k](): number;\n  [key: string]: unknown;\n}\n")
+	var got []string
+	var walk func(nodes []ir.DistilledNode)
+	walk = func(nodes []ir.DistilledNode) {
+		for _, n := range nodes {
+			switch m := n.(type) {
+			case *ir.DistilledClass:
+				walk(m.Children)
+			case *ir.DistilledInterface:
+				walk(m.Children)
+			case *ir.DistilledFunction:
+				got = append(got, fmt.Sprintf("%s %s", m.Visibility, m.Name))
+			case *ir.DistilledField:
+				got = append(got, fmt.Sprintf("%s %s", m.Visibility, m.Name))
+			}
+		}
+	}
+	walk(f.Children)
+	assert.Equal(t, []string{
+		"public [Symbol.iterator]", "public [Symbol.asyncIterator]", "public get [k]", "public set [k]",
+		"public 'quoted-key'", "public 7", "public *[gen]", "private [p]", "protected 'q'", "public [k2]", "private #h",
+		"public 'quoted-key'", "public \"dq\"", "public 123", "public [sym]",
+		"public [Symbol.iterator]", "public 'm-q'", "public 42", "public get [k]", "public [key: string]",
+	}, got)
+}
+
 func TestTS_PrivateHashField(t *testing.T) {
 	cls := parseTS(t, "export class K {\n  #secret = 1;\n}\n").Children[0].(*ir.DistilledClass)
 	fld := cls.Children[0].(*ir.DistilledField)

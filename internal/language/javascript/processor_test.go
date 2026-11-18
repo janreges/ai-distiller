@@ -564,6 +564,22 @@ func TestJS_ClassFieldNameAsWritten(t *testing.T) {
 		"private #priv = 7", "private _under = 8", "public foo = bar"}, got)
 }
 
+// A method with a computed, quoted or numeric name keeps it as written, once
+// and on one line (a computed name printed in two pairs of brackets,
+// `[[Symbol.iterator]]()`, and a quoted or numeric one was empty).
+func TestJS_MethodNameAsWritten(t *testing.T) {
+	cls := findJSClass(t, parseJS(t, "class K {\n  [Symbol.iterator]() {}\n  [\n    Symbol.asyncIterator\n  ]() {}\n  get [k]() { return 1; }\n"+
+		"  set [k](v) {}\n  'quoted-key'() {}\n  \"dq\"() {}\n  7() {}\n  static [s]() {}\n  async *[gen]() {}\n  [_x]() {}\n}\n"), "K")
+	var got []string
+	for _, c := range cls.Children {
+		if fn, ok := c.(*ir.DistilledFunction); ok {
+			got = append(got, fmt.Sprintf("%s %s", fn.Visibility, fn.Name))
+		}
+	}
+	assert.Equal(t, []string{"public [Symbol.iterator]", "public [Symbol.asyncIterator]", "public get [k]", "public set [k]",
+		"public 'quoted-key'", "public \"dq\"", "public 7", "public [s]", "public *[gen]", "public [_x]"}, got)
+}
+
 // A variable whose value is a plain name keeps its own name.
 func TestJS_VariableNamedValue(t *testing.T) {
 	f := parseJS(t, "const encode = encodeURIComponent;\nconst { a, b } = obj;\nlet _hidden = 1;\n")

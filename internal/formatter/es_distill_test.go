@@ -271,6 +271,47 @@ func TestESExpandMatchesAccessorsAndGenerators(t *testing.T) {
 		distillES(t, "acc.js", js, expand("size", "items", "gen")))
 }
 
+// A method, accessor or interface member with a quoted, computed or numeric
+// name prints it as written, on one line, once (TypeScript printed an empty
+// name, `public ()`, `property : string`; JavaScript `[[Symbol.iterator]]()`);
+// --expand finds it by the text inside its brackets or quotes, visibility
+// applies, and the structured formats carry the name.
+func TestESMemberNamesAsWritten(t *testing.T) {
+	cls := "export class A {\n  [Symbol.iterator]() { return it(); }\n  [\n    Symbol.asyncIterator\n  ]() {}\n  get [k]() { return 1; }\n" +
+		"  'quoted-key'() { return q(); }\n  7() {}\n  static [s]() {}\n}\n"
+	js := []string{"export class A {", "    [Symbol.iterator]()", "    [Symbol.asyncIterator]()", "    get [k]()",
+		"    'quoted-key'()", "    7()", "    static [s]()", "}"}
+	assert.Equal(t, js, distillES(t, "nm.js", cls, esDefault))
+	ts := []string{"export class A {", "    public [Symbol.iterator]()", "    public [Symbol.asyncIterator]()", "    public get [k]()",
+		"    public 'quoted-key'()", "    public 7()", "    public static [s]()", "}"}
+	assert.Equal(t, ts, distillES(t, "nm.ts", cls, esDefault))
+
+	expand := esDefault
+	expand.ExpandSymbols = []string{"Symbol.iterator", "quoted-key"}
+	js[1], js[4] = "    [Symbol.iterator]() { return it(); }", "    'quoted-key'() { return q(); }"
+	assert.Equal(t, js, distillES(t, "nm.js", cls, expand))
+	ts[1], ts[4] = "    public [Symbol.iterator]() { return it(); }", "    public 'quoted-key'() { return q(); }"
+	assert.Equal(t, ts, distillES(t, "nm.ts", cls, expand))
+
+	intf := "export interface I {\n  'quoted-key': string;\n  123: boolean;\n  [Symbol.iterator](): Iterator<number>;\n  42(): void;\n}\n" +
+		"export abstract class B {\n  private [p]() {}\n  protected abstract 'q'(): void;\n  abstract [k](): void;\n}\n"
+	assert.Equal(t, []string{"export interface I {", "    property 'quoted-key': string", "    property 123: boolean",
+		"    method [Symbol.iterator](): Iterator<number>", "    method 42(): void", "}", "",
+		"export abstract class B {", "    public abstract [k](): void", "}"}, distillES(t, "iq.ts", intf, esDefault))
+	assert.Equal(t, []string{"export interface I {", "    property 'quoted-key': string", "    property 123: boolean",
+		"    method [Symbol.iterator](): Iterator<number>", "    method 42(): void", "}", "",
+		"export abstract class B {", "    private [p]()", "    protected abstract 'q'(): void", "    public abstract [k](): void", "}"},
+		distillES(t, "iq.ts", intf, esAll))
+
+	file, err := typescript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(intf), "iq.ts", esDefault)
+	require.NoError(t, err)
+	out := structuredOutputs(t, file)
+	assert.Contains(t, out["jsonl"], `"name":"[Symbol.iterator]"`)
+	assert.Contains(t, out["jsonl"], `"name":"'quoted-key'"`)
+	assert.Contains(t, out["json-structured"], `"name": "123"`)
+	assert.Contains(t, out["xml"], `name="[Symbol.iterator]"`)
+}
+
 // A TypeScript constant whose initialiser does not fit the value cap, as
 // written or joined, keeps a placeholder of its kind ({...}, [...], ...)
 // instead of a bare name; one that spans lines only by layout and fits once

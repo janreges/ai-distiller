@@ -650,9 +650,10 @@ func (p *TreeSitterProcessor) processMethod(node *sitter.Node, file *ir.Distille
 			propertyName = text
 			fn.Visibility = ir.VisibilityPrivate
 
-		case "computed_property_name":
-			// [expression]
-			propertyName = fmt.Sprintf("[%s]", p.getNodeText(child))
+		case "computed_property_name", "string", "number":
+			// [expression], 'quoted' or 7: as written, on one line (the
+			// brackets are part of the node)
+			propertyName = esutil.OneLine(child, p.source)
 
 		case "formal_parameters":
 			p.processParameters(child, fn)
