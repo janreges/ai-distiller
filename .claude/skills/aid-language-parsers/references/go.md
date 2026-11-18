@@ -102,7 +102,9 @@
   group's doc and the comment after
   `const (` on its line, which the stripper drops with a removed first spec,
   go back before the first node of the group left, unless `--docstrings=0`
-  or `--comments=0` (`internal/language/golang/processor.go#keepGroupDocs`).
+  or `--comments=0` (`internal/language/golang/processor.go#keepGroupDocs`);
+  a comment after a spec written on that line (`const ( q = 1 // nine`)
+  ends the spec's line, so it goes with the spec.
 - `Implementation` is the function body copied verbatim from the source,
   braces included (`{ ... }`), comments inside it included.
 - Comments: the doc comments of functions and types are `doc`. The package doc

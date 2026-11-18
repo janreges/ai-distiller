@@ -181,3 +181,20 @@ func TestGoSpecInStructuredFormats(t *testing.T) {
 		assert.NotContains(t, out, "confTall", format)
 	}
 }
+
+// A comment after a spec written on the line of "const (" ends that spec's
+// line: it goes with the spec when the spec is hidden, as no comment of the
+// group (gofmt would move the spec to a line of its own, so the file is
+// written here).
+func TestGoKeywordLineSpecComment(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "nine.go"),
+		[]byte("package nine\n\n// Group nine.\nconst ( q = 1 // CONF_NINE_NOTE\n\tR = 2\n)\n"), 0o644))
+	out, stderr, code := aidRun(t, dir, nil, "nine.go", "--stdout", "--summary-type=off", "--comments=1")
+	require.Equal(t, 0, code, stderr)
+	assert.Contains(t, out, "\n// Group nine.\nconst (\n\tR = 2\n)\n")
+	assert.NotContains(t, out, "CONF_NINE_NOTE")
+	out, stderr, code = aidRun(t, dir, nil, "nine.go", "--stdout", "--summary-type=off", "--comments=1", "--internal=1")
+	require.Equal(t, 0, code, stderr)
+	assert.Contains(t, out, "\n// Group nine.\nconst (\n\tq = 1 // CONF_NINE_NOTE\n\tR = 2\n)\n")
+}

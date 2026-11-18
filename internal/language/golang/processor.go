@@ -372,10 +372,10 @@ func usesIota(values []string) bool {
 
 // keepGroupDocs puts back the doc of a const or var group whose first spec
 // the stripper removed while a later one is left, and the comment after
-// "const (" on its line: the stripper drops the comments right above a
-// declaration with it (Stripper.visitChildList), but these belong to the
-// whole group. They go before the group's first node that is left, when s
-// keeps them (--docstrings, --comments).
+// "const (" on its line, unless it follows a spec there: the stripper drops
+// the comments right above a declaration with it (Stripper.visitChildList),
+// but these belong to the whole group. They go before the group's first
+// node that is left, when s keeps them (--docstrings, --comments).
 func keepGroupDocs(original, stripped *ir.DistilledFile, s ir.Visitor) {
 	present := make(map[ir.Location]bool)
 	for _, node := range stripped.Children {
@@ -394,7 +394,9 @@ func keepGroupDocs(original, stripped *ir.DistilledFile, s ir.Visitor) {
 		// The group's own comments the stripper dropped, among those right
 		// before its first field (the parser puts them there, before those
 		// of the first spec): the doc comments above the keyword and the
-		// comment after it on its line
+		// comment after it on its line, unless a spec is written between
+		// them (`const ( q = 1 // nine`): that comment ends the spec's line,
+		// so it is the spec's and goes with it
 		start := i
 		for start > 0 && original.Children[start-1].GetNodeKind() == ir.KindComment {
 			start--
@@ -403,7 +405,8 @@ func keepGroupDocs(original, stripped *ir.DistilledFile, s ir.Visitor) {
 		for _, n := range original.Children[start:i] {
 			c := n.(*ir.DistilledComment)
 			doc := c.IsDoc() && c.Location.StartLine > 0 && c.Location.EndLine < group.StartLine
-			opening := c.Location.StartLine == group.StartLine && withinGroup(c.Location, group)
+			afterSpec := field.Location.StartLine == c.Location.StartLine && field.Location.StartColumn < c.Location.StartColumn
+			opening := c.Location.StartLine == group.StartLine && withinGroup(c.Location, group) && !afterSpec
 			if (doc || opening) && !present[c.Location] {
 				docs = append(docs, c)
 			}

@@ -210,6 +210,32 @@ func TestProcessWithOptions_GroupOpeningComment(t *testing.T) {
 	}
 }
 
+func TestProcessWithOptions_KeywordLineSpecComment(t *testing.T) {
+	// The final review's input (go3/comments.go, group nine): a comment
+	// after a spec written on the line of "const (" ends that spec's line,
+	// so it is the spec's: it goes with the hidden spec, and stays with
+	// one that is shown
+	src := "package c\n\n// Group nine.\nconst ( q = 1 // nine\n\tR = 2\n)\n"
+	nodes := func(opts processor.ProcessOptions) []string {
+		file, err := NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(src), "c.go", opts)
+		require.NoError(t, err)
+		var got []string
+		for _, node := range file.Children {
+			switch n := node.(type) {
+			case *ir.DistilledField:
+				got = append(got, n.Name)
+			case *ir.DistilledComment:
+				got = append(got, "// "+n.Text)
+			}
+		}
+		return got
+	}
+	opts := processor.ProcessOptions{IncludeDocstrings: true, IncludeComments: true, IncludeFields: true, IncludeMethods: true}
+	assert.Equal(t, []string{"// Group nine.", "R"}, nodes(opts))
+	opts.IncludePrivate = true
+	assert.Equal(t, []string{"// Group nine.", "// nine", "q", "R"}, nodes(opts))
+}
+
 func TestProcessWithOptions_SpecHidesRemovedNames(t *testing.T) {
 	src := "package p\n\n" +
 		"func pair() (int, int) { return 1, 2 }\n\n" +
