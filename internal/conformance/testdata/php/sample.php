@@ -60,6 +60,9 @@ class ConfWidget extends ConfAliasBase implements ConfAliasShown {
     /** @var $confLegacyDesc the legacy conf without a type */
     public $confLegacyDesc;
 
+    /** @var array< int > Conf ids, spaced */
+    public $confSpacedIds;
+
     /**
      * @param array<string, int> $confMap The conf map
      * @return string The conf description

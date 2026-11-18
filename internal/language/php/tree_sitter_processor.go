@@ -429,7 +429,7 @@ func (p *TreeSitterProcessor) normalizeArrayType(typeName string) string {
 			return typeName
 		}
 		if start != -1 && end > start {
-			innerType := typeName[start+1 : end]
+			innerType := strings.TrimSpace(typeName[start+1 : end])
 
 			// Check if it's associative array (has comma)
 			if strings.Contains(innerType, ",") {

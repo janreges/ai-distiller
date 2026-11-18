@@ -558,6 +558,9 @@ var fixtures = []fixture{
 		// description: no type.
 		check{Cap: "phpdoc-var-name-first-description", Contains: []string{
 			"    public $confLegacyDesc;\n"}},
+		// `array< int >` prints as `int[]`, not ` int []`.
+		check{Cap: "phpdoc-spaced-array-generic", Contains: []string{
+			"    public int[] $confSpacedIds;\n"}},
 		// A private constructor without parameters prints with --private=1
 		// (the class is not instantiable from outside); a public one never.
 		check{Cap: "private-empty-constructor", Flags: []string{"--private=1"}, Contains: []string{

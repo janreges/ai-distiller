@@ -907,6 +907,31 @@ class Docs {
 	}
 }
 
+// `array< int >` written with spaces inside its brackets prints as `int[]`,
+// like `array<int>`.
+func TestPHP_DocblockSpacedArrayGeneric(t *testing.T) {
+	src := `<?php
+class S {
+    /** @var array< int > */
+    public $spaced;
+
+    /** @return list< string > The names */
+    public function names() {}
+
+    /** @param array< string, int > $map The map */
+    public function map($map) {}
+}
+`
+	out := distillPHP(t, src, func(o *processor.ProcessOptions) { o.IncludeComments = false })
+	for _, want := range []string{
+		"    public int[] $spaced;\n",
+		"    public names(): string[]\n",
+		"    public map(array< string, int > $map)\n",
+	} {
+		assert.Contains(t, out, want)
+	}
+}
+
 // A docblock type joined with spaces stays whole: `static | $this`, and a
 // callable whose return type follows ` : `. A colon that does not give a
 // callable its return type starts the description.
