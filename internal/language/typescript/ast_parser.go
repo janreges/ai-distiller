@@ -923,10 +923,11 @@ func (p *ASTParser) parseField(node *sitter.Node) *ir.DistilledField {
 			field.Type = p.typeFromAnnotation(child)
 		}
 	}
-	// The name as written: a name, #name, 'quoted', [computed] or a number.
-	// (Not any identifier child: `foo = bar` has the initializer `bar`.)
+	// The name as written: a name, #name, 'quoted', [computed] or a number,
+	// joined on one line when it spans lines (esutil.OneLine). (Not any
+	// identifier child: `foo = bar` has the initializer `bar`.)
 	if name := node.ChildByFieldName("name"); name != nil {
-		field.Name = p.nodeText(name)
+		field.Name = esutil.OneLine(name, p.source)
 		if strings.HasPrefix(field.Name, "#") {
 			field.Visibility = ir.VisibilityPrivate
 		}

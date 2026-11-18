@@ -31,11 +31,12 @@ const MaxScalarLen = 30
 // Initializer returns how the initializer of a variable or class field, or
 // the expression of `export default` or `export =`, prints by default, and
 // the initializer as written when that differs, which prints with
-// --implementation=1. A function, or a call that takes one
-// (`forwardRef((props, ref) => {...})`), prints its Signature, without the
-// bodies in braces; any other value prints its Value.
+// --implementation=1. A function, also in parentheses or with `as T`,
+// `satisfies T` or `!` (`(async (ctx) => {...}) satisfies Handler`), or a
+// call that takes one (`forwardRef((props, ref) => {...})`), prints its
+// Signature, without the bodies in braces; any other value prints its Value.
 func Initializer(node *sitter.Node, source []byte) (value, whole string) {
-	if IsFunction(node) || TakesFunction(node) {
+	if IsFunction(unwrap(node)) || TakesFunction(node) {
 		value = Signature(node, source)
 	} else {
 		value, _ = Value(node, source)
@@ -52,7 +53,8 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //   - as written, when it is on one line and at most MaxValueLen long;
 //   - joined on one line, when its line breaks are only layout (it holds no
 //     comment, and no string, template or other literal whose content holds
-//     a line break) and the joined value is at most MaxValueLen long: first
+//     a line break; JSX text joins by JSX's own rule, jsxText) and the
+//     joined value is at most MaxValueLen long: first
 //     with the bodies of the functions in it as written (keepAll), then,
 //     when that is too long, with only those written on one line
 //     (keepOneLine), then with none (keepNone). A body in braces that spans
@@ -69,7 +71,8 @@ func Initializer(node *sitter.Node, source []byte) (value, whole string) {
 //   - an object literal with a named member (also inside `as const` or
 //     `satisfies T`), its shape: its members in source order on one line,
 //     each value left out by its kind, a short scalar kept (objectShape),
-//     at most MaxShapeLen characters long;
+//     at most MaxShapeLen characters long with the `as T` or `satisfies T`
+//     after it;
 //   - else its Placeholder.
 //
 // The work is linear in the size of the value: joining stops as soon as the
@@ -88,31 +91,37 @@ func Value(node *sitter.Node, source []byte) (string, bool) {
 			break // the same comment or literal is in the other form too
 		}
 	}
-	if s, ok := shape(node, source); ok {
+	if s, ok := shape(node, source, MaxShapeLen); ok {
 		return s, true
 	}
 	return Placeholder(node, source), true
 }
 
-// shape returns the shape of an object literal (objectShape), also of one
-// inside `as T` or `satisfies T`, which stays after it when it is at most
-// MaxValueLen long (`{ home: {...}, auth: {...} } as const`), and false for
-// any other value or an object literal without a named member.
-func shape(node *sitter.Node, source []byte) (string, bool) {
+// shape returns the shape of an object literal (objectShape), at most bound
+// characters long, also of one inside `as T` or `satisfies T`, which stays
+// after it when it is at most MaxValueLen long and counts toward bound
+// (`{ home: {...}, auth: {...} } as const`), and false for any other value
+// or an object literal without a named member.
+func shape(node *sitter.Node, source []byte, bound int) (string, bool) {
 	switch node.Kind() {
 	case "object":
-		return objectShape(node, source)
+		return objectShape(node, source, bound)
 	case "as_expression", "satisfies_expression":
 		inner := node.NamedChild(0)
 		if inner == nil {
 			return "", false
 		}
-		s, ok := shape(inner, source)
+		tail := strings.Join(strings.Fields(string(source[inner.EndByte():node.EndByte()])), " ")
+		if tail == "" || width(tail) > MaxValueLen {
+			tail = ""
+		} else {
+			bound -= 1 + width(tail)
+		}
+		s, ok := shape(inner, source, bound)
 		if !ok {
 			return "", false
 		}
-		tail := strings.Join(strings.Fields(string(source[inner.EndByte():node.EndByte()])), " ")
-		if tail != "" && width(tail) <= MaxValueLen {
+		if tail != "" {
 			s += " " + tail
 		}
 		return s, true
@@ -132,16 +141,17 @@ func shape(node *sitter.Node, source []byte) (string, bool) {
 //	store: configureStore({ ... })       store: configureStore(...)
 //	a, ...rest                           a, ...rest (as written)
 //	...makeDefaults({ ... })             ...makeDefaults(...)
+//	...(cond && { ... })                 ...(...)
 //
 // A function keeps its signature with its body left out, as in a
 // Signature; a short scalar value prints as written (shortScalar), any other
 // value reads its Placeholder; a shorthand member or a spread of a short
-// value prints as written. Comments are left out. Once a member
-// would make the shape longer than MaxShapeLen, it and the members after it
-// read a final `...`. It returns false when no member has a name: the
-// literal holds only spreads or computed keys (`[k]: v`), or no member
-// fits.
-func objectShape(node *sitter.Node, source []byte) (string, bool) {
+// value prints as written, a longer spread by its kind (spreadArg).
+// Comments are left out. Once a member would make the shape longer than
+// bound characters, it and the members after it read a final `...`. It
+// returns false when no member has a name: the literal holds only spreads or
+// computed keys (`[k]: v`), or no member fits.
+func objectShape(node *sitter.Node, source []byte, bound int) (string, bool) {
 	// The members, read with a cursor (a step each) and only as far as the
 	// shape goes: a member is printed once it is known whether one follows.
 	cursor := node.Walk()
@@ -172,7 +182,7 @@ func objectShape(node *sitter.Node, source []byte) (string, bool) {
 			rest = 7
 		}
 		pw := width(sep + part)
-		if !ok || w+pw+rest > MaxShapeLen {
+		if !ok || w+pw+rest > bound {
 			if n == 0 {
 				return "", false
 			}
@@ -227,9 +237,26 @@ func memberShape(m *sitter.Node, source []byte) (string, bool) {
 		if raw := source[arg.StartByte():arg.EndByte()]; len(raw) <= capBytes && bytes.IndexByte(raw, '\n') < 0 && fitsCap(raw) {
 			return "..." + string(raw), true
 		}
-		return "..." + Placeholder(arg, source), true
+		return "..." + spreadArg(arg, source), true
 	}
 	return oneLine(m) // a shorthand member: as written
+}
+
+// spreadArg returns how the argument of a spread that does not fit as
+// written reads in an object literal's shape: a name or member chain on one
+// line (callChain), else its Placeholder (`{...}`, `[...]`,
+// `makeDefaults(...)`, `new Map(...)`), and `(...)` for any other
+// expression, so the spread reads `...(...)`, never `......`.
+func spreadArg(arg *sitter.Node, source []byte) string {
+	if k := arg.Kind(); k == "identifier" || k == "member_expression" {
+		if chain, ok := callChain(arg, source); ok {
+			return chain
+		}
+	}
+	if p := Placeholder(arg, source); !strings.HasPrefix(p, "...") {
+		return p
+	}
+	return "(...)"
 }
 
 // shortScalar returns value as written when it is a short scalar, on one
@@ -311,13 +338,16 @@ func width(s string) int {
 
 // layoutOnly reports whether every line break in node is layout: node holds
 // no comment, and no string, template, regex or other token whose own text
-// holds a line break (a template's substitutions count as its text).
+// holds a line break (a template's substitutions count as its text). The
+// line breaks of JSX text are layout: JSX joins its lines (jsxText).
 func layoutOnly(node *sitter.Node, source []byte) bool {
 	switch node.Kind() {
 	case "comment", "html_comment":
 		return false
 	case "string", "template_string", "regex":
 		return bytes.IndexByte(source[node.StartByte():node.EndByte()], '\n') < 0
+	case "jsx_text":
+		return true
 	}
 	if node.ChildCount() == 0 {
 		return bytes.IndexByte(source[node.StartByte():node.EndByte()], '\n') < 0
@@ -577,6 +607,16 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 	return 0, false
 }
 
+// OneLine returns node as written when it is on one line, else joined on one
+// line as Signature writes it: a computed name over several lines,
+// `[\n  Symbol.for("k")\n]`, reads `[Symbol.for("k")]`.
+func OneLine(node *sitter.Node, source []byte) string {
+	if raw := source[node.StartByte():node.EndByte()]; bytes.IndexByte(raw, '\n') < 0 {
+		return string(raw)
+	}
+	return Signature(node, source)
+}
+
 // Signature returns the source text of node, an expression, as written but
 // with the body in braces of every function in it left out. An arrow
 // function or function expression keeps everything before its body, its
@@ -591,10 +631,13 @@ func bodyStart(node *sitter.Node) (uint, bool) {
 // that holds a line break becomes one space (none after `(`, `[` or `<`,
 // before `)`, `]`, `>`, `,`, `;` or the `.` or `?.` of a member access, or
 // between the children of a JSX element, and a trailing comma before a
-// closing bracket goes), so the result is one line.
+// closing bracket goes, unless it follows a hole: `[1,,]`), so the result
+// is one line. JSX text that spans lines is joined by JSX's own rule
+// (jsxText): `<p>\n  No items\n</p>` reads `<p>No items</p>`.
 // Strings and template literals are kept verbatim, except one that spans
 // lines: it reads three dots between its own quote characters, so the
-// signature stays on one line. In the signature of a call that takes a
+// signature stays on one line; any other token that spans lines reads ... .
+// In the signature of a call that takes a
 // function (TakesFunction), an object literal passed to a call, at any
 // depth, reads `{...}` when its own signature is longer than MaxValueLen.
 //
@@ -660,9 +703,22 @@ func (s *signer) walk(node *sitter.Node) {
 	case "regex":
 		s.token(node.StartByte(), node.EndByte())
 		return
+	case "jsx_text":
+		start, end := node.StartByte(), node.EndByte()
+		if text := jsxText(string(s.source[start:end])); text != "" {
+			s.emit(text, start, end)
+		} else {
+			s.skip(start, end)
+		}
+		return
 	}
 	if node.ChildCount() == 0 {
-		s.token(node.StartByte(), node.EndByte())
+		start, end := node.StartByte(), node.EndByte()
+		if bytes.IndexByte(s.source[start:end], '\n') >= 0 {
+			s.emit("...", start, end) // the text of a template literal type
+			return
+		}
+		s.token(start, end)
 		return
 	}
 	// A class body that spans lines reads {...}: its members may be
@@ -729,6 +785,32 @@ func (s *signer) walk(node *sitter.Node) {
 	}
 }
 
+// jsxText returns the text of a JSX text node as JSX reads it: when it
+// spans lines, each line loses the whitespace next to its line breaks, a line
+// left empty goes and the others are joined by one space, as the JSX
+// transform does (`\n    No items\n  ` reads `No items`, `!\n  Bye` reads
+// `! Bye`); text on one line is as written.
+func jsxText(text string) string {
+	if !strings.ContainsAny(text, "\r\n") {
+		return text
+	}
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text), "\n")
+	parts := make([]string, 0, len(lines))
+	for i, line := range lines {
+		line = strings.ReplaceAll(line, "\t", " ")
+		if i > 0 {
+			line = strings.TrimLeft(line, " ")
+		}
+		if i < len(lines)-1 {
+			line = strings.TrimRight(line, " ")
+		}
+		if line != "" {
+			parts = append(parts, line)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 // skip consumes source[start:end] without writing it.
 func (s *signer) skip(start, end uint) {
 	if start < s.prevEnd {
@@ -780,7 +862,7 @@ func (s *signer) emit(text string, start, end uint) {
 // before the token next.
 func (s *signer) writeBreak(next string) {
 	closing := strings.HasPrefix(next, ")") || strings.HasPrefix(next, "]") || strings.HasPrefix(next, "}") || next == ">"
-	if closing && bytes.HasSuffix(s.b.Bytes(), []byte(",")) {
+	if closing && bytes.HasSuffix(s.b.Bytes(), []byte(",")) && !afterHole(s.b.Bytes()) {
 		s.b.Truncate(s.b.Len() - 1) // in place: no copy of what is written
 	}
 	out := s.b.Bytes()
@@ -793,6 +875,14 @@ func (s *signer) writeBreak(next string) {
 	default:
 		s.b.WriteString(" ")
 	}
+}
+
+// afterHole reports whether the comma that out ends with follows a hole of
+// an array (`[1,,` or `[,`): it is not a trailing comma that may go, as
+// `[1,,]` holds two elements and `[1,]` one.
+func afterHole(out []byte) bool {
+	before := bytes.TrimRight(out[:len(out)-1], " \t")
+	return bytes.HasSuffix(before, []byte(",")) || bytes.HasSuffix(before, []byte("["))
 }
 
 // Export returns the export statement node as a DistilledExport, or nil when

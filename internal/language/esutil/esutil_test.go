@@ -69,6 +69,15 @@ func TestSignature(t *testing.T) {
 		// around three dots, so the signature stays on one line.
 		{"const a = tag(`line one\n  line two`, (x) => x);", "tag(`...`, (x) => x)"},
 		{"const a = wrap((t = `a\nb`, u = 'x\\\ny', v = `one line`) => t);", "wrap((t = `...`, u = '...', v = `one line`) => t)"},
+		// JSX text that spans lines joins by JSX's own rule: the whitespace
+		// next to its line breaks goes, the lines are joined by one space
+		// (review M1: it printed over lines).
+		{"const a = () => (\n  <p>\n    No items\n  </p>\n);", "() => (<p>No items</p>)"},
+		{"const a = memo(() => (\n  <h1>\n    Hi\n\n    there\n  </h1>\n));", "memo(() => (<h1>Hi there</h1>))"},
+		{"const a = () => (\n  <p>\n    Hello {name}!\n    Bye\n  </p>\n);", "() => (<p>Hello {name}! Bye</p>)"},
+		{"const a = () => (\n  <p>\n    <b>Hi</b>\n    there\n  </p>\n);", "() => (<p><b>Hi</b>there</p>)"},
+		// Any other token that spans lines reads ...: a template literal type.
+		{"const a = (x: `a\nb`) => x;", "(x: `...`) => x"},
 		// In a call that takes a function, an object literal argument over
 		// MaxValueLen reads {...}, at any depth; a shorter one stays.
 		{"const a = core.$constructor<T>(\"T\", (inst, def) => { init(); }, {\n  check(...chks) { return 1; },\n  with(...chks) { return 2; },\n" +
@@ -86,6 +95,49 @@ func TestSignature(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestJSXText(t *testing.T) {
+	for text, want := range map[string]string{
+		"No items":                  "No items",
+		"\n    No items\n  ":        "No items",
+		"\n    Hello ":              "Hello ",
+		"!\n    Bye\n  ":            "! Bye",
+		" a \n  b  c \n\n \t\n  d ": " a b  c d ",
+		"\r\n  one\r\n  two\r\n":    "one two",
+		"\n   \n  ":                 "",
+		"\tTabbed\n\tnext\t":        " Tabbed next ", // a tab is a space
+	} {
+		assert.Equal(t, want, jsxText(text), "%q", text)
+	}
+}
+
+// A function in parentheses or with `as T`, `satisfies T` or `!` prints its
+// signature with the wrapper (review L1: bulletproof-react's
+// getServerSideProps printed `... satisfies GetServerSideProps<...>`).
+func TestInitializerWrappedFunction(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"const a = (async ({ query, req }) => {\n  return { props: {} };\n}) satisfies GetServerSideProps<DiscussionPageProps>;",
+			"(async ({ query, req }) => {...}) satisfies GetServerSideProps<DiscussionPageProps>"},
+		{"const a = ((a: number) => {\n  return a;\n}) as Handler;", "((a: number) => {...}) as Handler"},
+		{"const a = (async (x) => {\n  return x;\n})!;", "(async (x) => {...})!"},
+		{"const a = ((x) =>\n  x + 1);", "((x) => x + 1)"},
+	} {
+		firstStatement(t, tc.src, false, func(stmt *sitter.Node, source []byte) {
+			value, whole := Initializer(initializer(stmt), source)
+			assert.Equal(t, tc.want, value, tc.src)
+			assert.Equal(t, strings.TrimSuffix(strings.TrimPrefix(tc.src, "const a = "), ";"), whole)
+		})
+	}
+}
+
+// A name that spans lines joins on one line; one on one line is as written.
+func TestOneLine(t *testing.T) {
+	firstStatement(t, "class K {\n  [\n    Symbol.for(\"k\") // the key\n  ] = 9;\n  [ /* c */ k ] = 1;\n}", false, func(stmt *sitter.Node, source []byte) {
+		body := stmt.ChildByFieldName("body")
+		assert.Equal(t, `[Symbol.for("k")]`, OneLine(body.NamedChild(0).ChildByFieldName("name"), source))
+		assert.Equal(t, "[ /* c */ k ]", OneLine(body.NamedChild(1).ChildByFieldName("name"), source))
+	})
 }
 
 func TestValue(t *testing.T) {
@@ -157,7 +209,14 @@ func TestValue(t *testing.T) {
 		{"const a = [\n  `x\ny`,\n];", "[...]", true},
 		{"const a = [\n  'x\\\ny',\n];", "[...]", true},
 		{"const a = [\n  `${\n    x\n  }`,\n];", "[...]", true},
-		{"const a = (\n  <p>\n    text\n  </p>\n);", "...", true},
+		// JSX text joins by JSX's own rule (review M1).
+		{"const a = (\n  <p>\n    text\n    more\n  </p>\n);", "(<p>text more</p>)", true},
+		// A trailing comma goes, a comma after a hole stays (`[1,,]` holds
+		// two elements, `[1,]` one).
+		{"const a = [\n  1,,\n];", "[1,,]", true},
+		{"const a = [\n  1, ,\n];", "[1, ,]", true},
+		{"const a = [\n  ,\n];", "[,]", true},
+		{"const a = [\n  , 2,\n];", "[, 2]", true},
 		{"const a = `\nmulti\n`;", "...", true},
 		{"const a = styled.div`\n  color: red;\n`;", "styled.div`...`", true},
 		{"const a = new Foo.Bar<T>(\n  1,\n).baz(/* none */);", "new Foo.Bar<T>(...).baz()", true},
@@ -252,6 +311,12 @@ func TestValueObjectShape(t *testing.T) {
 			"  over: \"" + strings.Repeat("x", MaxScalarLen-len(`"" as const`)+1) + "\" as const,\n  sat: 'x' satisfies T,\n};",
 			"{ schemaType: \"z.object\" as const, typed: x as Foo<T>, twice: 'x' as unknown as T, " +
 				"at: \"" + strings.Repeat("x", MaxScalarLen-len(`"" as const`)) + "\" as const, over: ... as const, sat: ... satisfies T }"},
+		// A spread that does not fit as written reads by its kind, never
+		// `......` (review L3).
+		{"const config = {\n  name: 'app',\n  ...(process.env.NODE_ENV === 'production' && {\n    minify: true,\n  }),\n  plugins: [react()],\n};",
+			"{ name: 'app', ...(...), plugins: [...] }"},
+		{"const a = {\n  ..." + long + ",\n  ...this.props\n    .defaults,\n  ...[\n    1,\n    2,\n  ],\n  ...new Map(\n    [[1, 2]],\n  ),\n  ...{\n    a: 1, // c\n  },\n  ...(cond ? a : " + long + "),\n  b: 1,\n};",
+			"{ ..." + long + ", ...this.props.defaults, ...[...], ...new Map(...), ...{...}, ...(...), b: 1 }"},
 		// The wrappers stay.
 		{"const paths = {\n  home: {\n    path: '/',\n    getHref: () => '/',\n  },\n  auth: {\n    login: { path: '/auth/login' },\n  },\n} as const;",
 			"{ home: {...}, auth: {...} } as const"},
@@ -301,6 +366,15 @@ func TestValueObjectShapeBound(t *testing.T) {
 	firstStatement(t, over, false, func(stmt *sitter.Node, source []byte) {
 		got, _ := Value(initializer(stmt), source)
 		assert.Equal(t, "{ a: 1, ... }", got)
+	})
+	// `as const satisfies T` after the shape counts toward the bound
+	// (review L5: it was appended after it).
+	tail := " as const satisfies Record<string, number>"
+	firstStatement(t, strings.TrimSuffix(b.String(), ";")+tail+";", false, func(stmt *sitter.Node, source []byte) {
+		got, _ := Value(initializer(stmt), source)
+		assert.True(t, strings.HasSuffix(got, ", ... }"+tail), got)
+		assert.LessOrEqual(t, width(got), MaxShapeLen)
+		assert.Greater(t, width(got), MaxShapeLen-len(", key000: 000"), got)
 	})
 	// A first member that does not fit alone: a placeholder.
 	huge := "const a = {\n  m(" + strings.Repeat("p", MaxShapeLen) + ") {\n    go()\n  },\n};"

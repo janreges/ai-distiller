@@ -736,9 +736,10 @@ func (p *TreeSitterProcessor) processField(node *sitter.Node, file *ir.Distilled
 			isStatic = true
 		}
 	}
-	// The name as written: a name, #name, 'quoted', [computed] or a number.
+	// The name as written: a name, #name, 'quoted', [computed] or a number,
+	// joined on one line when it spans lines (esutil.OneLine).
 	if name := node.ChildByFieldName("property"); name != nil {
-		field.Name = p.getNodeText(name)
+		field.Name = esutil.OneLine(name, p.source)
 		switch name.Kind() {
 		case "private_property_identifier":
 			field.Visibility = ir.VisibilityPrivate
@@ -876,9 +877,10 @@ func (p *TreeSitterProcessor) processParameters(node *sitter.Node, fn *ir.Distil
 		case "assignment_pattern":
 			// param = defaultValue; the parameter is the left side as written
 			// (a name or a destructuring pattern), the default the right side,
-			// which may itself be a name.
-			paramName := p.getNodeText(child.ChildByFieldName("left"))
-			defaultValue := p.getNodeText(child.ChildByFieldName("right"))
+			// which may itself be a name; each joined on one line when it
+			// spans lines (esutil.OneLine).
+			paramName := esutil.OneLine(child.ChildByFieldName("left"), p.source)
+			defaultValue := esutil.OneLine(child.ChildByFieldName("right"), p.source)
 			param := ir.Parameter{
 				Name:         paramName,
 				DefaultValue: defaultValue,
@@ -891,9 +893,9 @@ func (p *TreeSitterProcessor) processParameters(node *sitter.Node, fn *ir.Distil
 			fn.Parameters = append(fn.Parameters, param)
 
 		case "object_pattern", "array_pattern":
-			// Destructuring parameters
+			// Destructuring parameters, on one line
 			param := ir.Parameter{
-				Name: p.getNodeText(child),
+				Name: esutil.OneLine(child, p.source),
 			}
 			fn.Parameters = append(fn.Parameters, param)
 		}

@@ -96,7 +96,8 @@
   prints a function with one of them as `let f = (a: number)`. When the field's value
   is a function expression, a typed arrow function or a call that takes a
   function (`forwardRef((props, ref) => ...)`, `new Pool(() => ...)`,
-  `internal/language/esutil/esutil.go#TakesFunction`), `DefaultValue` is its
+  `internal/language/esutil/esutil.go#TakesFunction`), also in parentheses
+  or with `as T`, `satisfies T` or `!`, `DefaultValue` is its
   text with the function bodies in braces left out, each function keeping
   its arrow or keyword and its body reading `{...}` (`{}` when empty), an
   expression body kept, joined, while the signature fits 80 characters, else
@@ -109,8 +110,9 @@
   Any other initializer is `DefaultValue` as written when it is on one line
   and at most `internal/language/esutil/esutil.go#MaxValueLen` (80)
   characters long; joined on one line when its line breaks are only layout
-  (no comment, no string or template spanning lines) and the joined value
-  fits, first with the function bodies in it, then with those written on
+  (no comment, no string or template spanning lines; JSX text joins by
+  JSX's own rule, `internal/language/esutil/esutil.go#jsxText`) and the
+  joined value fits, first with the function bodies in it, then with those written on
   one line, then with none; a body in braces that spans lines is always
   left out and a class body that spans lines reads `{...}`, as only a line
   break may separate their statements (ASI), while an arrow function's
@@ -125,8 +127,10 @@
   `title: 'Home'`, `"z.object" as const`, at most
   `internal/language/esutil/esutil.go#MaxScalarLen` (30) characters on one
   line, `internal/language/esutil/esutil.go#shortScalar`; any other value its
-  placeholder), at most `internal/language/esutil/esutil.go#MaxShapeLen`
-  (400) characters, the rest a final `...`
+  placeholder; a spread that does not fit by its kind,
+  `internal/language/esutil/esutil.go#spreadArg`), at most
+  `internal/language/esutil/esutil.go#MaxShapeLen` (400) characters with an
+  `as T` or `satisfies T` after it, the rest a final `...`
   (`internal/language/esutil/esutil.go#objectShape`); else a placeholder of
   its kind (`internal/language/esutil/esutil.go#Placeholder`): `{...}`,
   `[...]`, `configureStore(...)`, `z.object(...).strict()`, `new Map(...)`,

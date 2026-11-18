@@ -2,7 +2,9 @@ package formatter
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -454,6 +456,13 @@ func TestESClassFieldNameAsWritten(t *testing.T) {
 		distillES(t, "f3.js", src, esAll))
 	assert.Equal(t, []string{"class Q {", "    public 'quoted-key' = 4", "    public [computed] = 5", "    public 123 = 6", "    public obs = 3", "}"},
 		distillES(t, "f3.ts", src, esAll))
+
+	// A computed name written over lines joins on one line (review L2).
+	over := "export class K {\n  [\n    Symbol.for(\"very.long.key\")\n  ] = 9;\n  static [\n    k\n  ] = 1;\n}\n"
+	assert.Equal(t, []string{"export class K {", "    [Symbol.for(\"very.long.key\")] = 9", "    static [k] = 1", "}"},
+		distillES(t, "cn.js", over, esDefault))
+	assert.Equal(t, []string{"export class K {", "    public [Symbol.for(\"very.long.key\")] = 9", "    public static [k] = 1", "}"},
+		distillES(t, "cn.ts", over, esDefault))
 }
 
 // The import filter takes for imports only the lines the formatter printed
@@ -695,6 +704,129 @@ func TestESObjectShape(t *testing.T) {
 	out = structuredOutputs(t, file)
 	assert.Contains(t, out["jsonl"], `"default":"{ title: 'Bulletproof React', description: ..., at30: `)
 	assert.Contains(t, out["xml"], `schemaType: &#34;z.object&#34; as const`)
+
+	// A spread that does not fit reads by its kind, never `......` (review L3).
+	spread := "export const config = {\n  name: 'app',\n  ...(process.env.NODE_ENV === 'production' && {\n    minify: true,\n  }),\n" +
+		"  // comment\n  plugins: [react()],\n  ...defaults\n    .base,\n  ...makeDefaults({\n    a: 1, // c\n  }),\n};\n"
+	for _, name := range []string{"sp.js", "sp.ts"} {
+		assert.Equal(t, []string{"export const config = { name: 'app', ...(...), plugins: [...], ...defaults.base, ...makeDefaults(...) }"},
+			distillES(t, name, spread, esDefault), name)
+	}
+}
+
+// JSX text that spans lines joins by JSX's own rule, so a value or a
+// signature never holds a line break (review M1: the reviewer's inputs
+// printed `() => (<p>` and two more lines), in a variable, a class field, a
+// wrapper call and `export default`, JS and TS, and in the structured
+// formats.
+func TestESJSXTextJoinsOnOneLine(t *testing.T) {
+	tsx := "export const Empty: React.FC = () => (\n  <p>\n    No items\n  </p>\n);\n" +
+		"export class List {\n  empty = () => (\n    <p>\n      No items\n    </p>\n  );\n}\n"
+	assert.Equal(t, []string{"export const Empty: React.FC = () => (<p>No items</p>)", "",
+		"export class List {", "    public empty = () => (<p>No items</p>)", "}"}, distillES(t, "jx.tsx", tsx, esDefault))
+	jsx := "import React, { memo } from 'react';\nexport class Hello extends React.Component {\n  render = () => (\n    <h1>\n      Hello\n      world\n    </h1>\n  );\n}\n" +
+		"export const Memo = memo(() => (\n  <h1>\n    Hi\n    there\n  </h1>\n));\nexport default () => (\n  <p>\n    a\n    b\n  </p>\n);\n"
+	want := []string{"import React, { memo } from 'react'", "", "export class Hello extends React.Component {",
+		"    render = () => (<h1>Hello world</h1>)", "}", "export const Memo = memo(() => (<h1>Hi there</h1>))",
+		"export default () => (<p>a b</p>)"}
+	assert.Equal(t, want, distillES(t, "j1.jsx", jsx, esDefault))
+	want[3] = "    public render = () => (<h1>Hello world</h1>)"
+	assert.Equal(t, want, distillES(t, "j1.tsx", jsx, esDefault))
+	// A parameter default too, in JavaScript (as written before) as in
+	// TypeScript; a comma after a hole stays.
+	params := "export function f(render = () => (\n  <p>\n    No items\n  </p>\n), a = [\n  1,,\n]) {}\n"
+	for _, name := range []string{"p.jsx", "p.tsx"} {
+		assert.Equal(t, []string{"export function f(render = () => (<p>No items</p>), a = [1,,])"}, distillES(t, name, params, esDefault), name)
+	}
+
+	file, err := typescript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(tsx), "jx.tsx", esDefault)
+	require.NoError(t, err)
+	out := structuredOutputs(t, file)
+	value, err := json.Marshal("() => (<p>No items</p>)") // escapes < > as the jsonl formatter does
+	require.NoError(t, err)
+	assert.Contains(t, out["jsonl"], `"default":`+string(value))
+	assert.NotContains(t, out["jsonl"], `\n`)
+	assert.Contains(t, out["xml"], `default="() =&gt; (&lt;p&gt;No items&lt;/p&gt;)"`)
+}
+
+// Every value, name and signature part that the default mode prints holds no
+// line break (review M1): over the TypeScript and JavaScript snapshot
+// sources, the conformance samples and inputs with JSX text and literals
+// that span lines.
+func TestESDefaultModeValuesHoldNoLineBreak(t *testing.T) {
+	var paths []string
+	for _, pattern := range []string{"../../testdata/typescript/*/source.*", "../../testdata/javascript/*/source.*",
+		"../conformance/testdata/typescript/sample.*", "../conformance/testdata/javascript/sample.*"} {
+		matches, err := filepath.Glob(pattern)
+		require.NoError(t, err)
+		paths = append(paths, matches...)
+	}
+	require.GreaterOrEqual(t, len(paths), 12)
+	extra := "export const a = () => (\n  <p>\n    text\n  </p>\n);\nexport const b = {\n  t: `x\ny`,\n  ...(c && {\n    d: 1,\n  }),\n  e: (\n    <i>\n      f\n    </i>\n  ),\n" +
+		"  r: () => (\n    <b>\n      g\n    </b>\n  ),\n};\nexport default memo(() => (\n  <p>\n    x\n  </p>\n));\n" +
+		"export class K {\n  [\n    k\n  ] = (\n    <p>\n      y\n    </p>\n  );\n  m(p = (\n    <p>\n      z\n    </p>\n  )) {}\n}\n"
+	check := func(name string, file *ir.DistilledFile) {
+		var walk func(ir.DistilledNode)
+		walk = func(node ir.DistilledNode) {
+			var texts []string
+			switch n := node.(type) {
+			case *ir.DistilledField:
+				texts = append(texts, n.Name, n.DefaultValue, n.Implementation)
+			case *ir.DistilledExport:
+				texts = append(texts, n.Value, n.Implementation)
+			case *ir.DistilledFunction:
+				texts = append(texts, n.Name)
+				for _, p := range n.Parameters {
+					texts = append(texts, p.Name, p.DefaultValue)
+				}
+			}
+			for _, s := range texts {
+				assert.NotContains(t, s, "\n", "%s: %T", name, node)
+			}
+			for _, child := range node.GetChildren() {
+				walk(child)
+			}
+		}
+		walk(file)
+	}
+	for _, path := range paths {
+		src, err := os.ReadFile(path)
+		require.NoError(t, err)
+		name := filepath.Base(path)
+		if strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".jsx") {
+			file, err := javascript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(string(src)), name, esDefault)
+			require.NoError(t, err)
+			check(path, file)
+		} else {
+			file, err := typescript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(string(src)), name, esDefault)
+			require.NoError(t, err)
+			check(path, file)
+		}
+	}
+	for _, name := range []string{"extra.jsx", "extra.tsx"} {
+		var file *ir.DistilledFile
+		var err error
+		if name == "extra.jsx" {
+			file, err = javascript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(extra), name, esDefault)
+		} else {
+			file, err = typescript.NewProcessor().ProcessWithOptions(context.Background(), strings.NewReader(extra), name, esDefault)
+		}
+		require.NoError(t, err)
+		check(name, file)
+	}
+}
+
+// A function in parentheses or with `as T`, `satisfies T` or `!` prints its
+// signature with the wrapper (review L1: bulletproof-react's
+// getServerSideProps printed `... satisfies GetServerSideProps<...>`).
+func TestESWrappedFunctionKeepsItsSignature(t *testing.T) {
+	src := "export const getServerSideProps = (async ({ query, req }) => {\n  return { props: {} };\n}) satisfies GetServerSideProps<DiscussionPageProps>;\n" +
+		"export const h = ((a: number) => {\n  return a;\n}) as Handler;\nexport const k = (async (x) => {\n  return x;\n})!;\n"
+	assert.Equal(t, []string{
+		"export const getServerSideProps = (async ({ query, req }) => {...}) satisfies GetServerSideProps<DiscussionPageProps>",
+		"export const h = ((a: number) => {...}) as Handler",
+		"export const k = (async (x) => {...})!",
+	}, distillES(t, "s1.ts", src, esDefault))
 }
 
 // A destructured require stays when the printed text uses a name its

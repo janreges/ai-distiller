@@ -86,7 +86,11 @@ A body in braces that spans lines is always left out (`{ get value() }`,
 only a line break may separate their statements, and joining them would
 change what they say (`return` followed by a line break returns nothing). An
 arrow function whose body is an expression has no statements and joins over
-several lines (`(Story) => (<Router><Story /></Router>)`). An object literal
+several lines (`(Story) => (<Router><Story /></Router>)`); JSX text that spans
+lines joins by JSX's own rule, which keeps its meaning: the whitespace next
+to its line breaks goes and its lines are joined by one space
+(`<p>\n  No items\n</p>` reads `<p>No items</p>`). A joined value never holds
+a line break. An object literal
 that still does not fit, or that holds a comment or a string or template
 spanning lines, prints its shape: its members in source order, each value
 left out by its kind. A function keeps its signature with the body left out
@@ -97,9 +101,11 @@ a template literal without a substitution, a number, `true`, `false`,
 also followed by `as const` or `as T`, on one line and at most 30 characters
 long. A nested object reads `{...}`, an array `[...]`, a call
 `configureStore(...)`, any other value `...`; a shorthand member and a short
-spread print as written, and `as const` or `satisfies T` stays. The shape is
-at most 400 characters long: the members that would make it longer read a
-final `...`. An object literal
+spread print as written, a longer spread by its kind (`...defaults.base`,
+`...makeDefaults(...)`, `...[...]`, any other expression `...(...)`), and
+`as const` or `satisfies T` stays. The shape is at most 400 characters long,
+an `as const` or `satisfies T` after it included: the members that would
+make it longer read a final `...`. An object literal
 in which no member has a name, and any other value, prints a placeholder of
 its kind, so the reader still sees that the variable has a value and what it
 is. `--implementation=1` prints the whole value. A class field follows the
@@ -192,7 +198,7 @@ a variable" below).
 - ✅ **Generator functions** print `function* name()` (`async function* name()`), generator methods `*name()` (`async *name()`, `static *name()`)
 - ✅ **JSDoc type extraction** for parameters, return values and variables (`@type`)
 - ✅ **Private members** detection: `#private` names, and class members whose name starts with `_` unless their JSDoc says `@public`
-- ✅ **Class field names** print as written: `'quoted-key' = 4`, `[computed] = 5`, `123 = 6`
+- ✅ **Class field names** print as written: `'quoted-key' = 4`, `[computed] = 5`, `123 = 6`; a computed name written over lines joins on one line (`[Symbol.for("k")] = 9`), as does a parameter or its default (`m(a = [1,,])`; a comma after a hole stays)
 - ✅ **JSDoc blocks** printed by default above the declaration they document; `//` and `/* */` comments with `--comments=1`
 
 ### Partially Supported Features
