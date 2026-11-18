@@ -575,3 +575,22 @@ func TestGoFormatter_DefinedTypeAndAlias(t *testing.T) {
 		format(&ir.DistilledClass{Name: "Pair", Modifiers: alias, Children: []ir.DistilledNode{field}}))
 	assert.Equal(t, "\ntype Any = interface {}\n", format(&ir.DistilledInterface{Name: "Any", Modifiers: alias}))
 }
+
+// A method's receiver prints as written: its name and type, or its type
+// alone when it has no name.
+func TestGoFormatter_ReceiverAsWritten(t *testing.T) {
+	method := []ir.Modifier{ir.ModifierAbstract}
+	format := func(receiver ir.Parameter, params ...ir.Parameter) string {
+		var b strings.Builder
+		require.NoError(t, NewGoFormatter().FormatNode(&b, &ir.DistilledFunction{Name: "M", Modifiers: method,
+			Parameters: append([]ir.Parameter{receiver}, params...)}, 0))
+		return b.String()
+	}
+	n := ir.Parameter{Name: "n", Type: ir.TypeRef{Name: "int"}}
+	assert.Equal(t, "\nfunc (Kind) M()\n", format(ir.Parameter{Type: ir.TypeRef{Name: "Kind"}}))
+	assert.Equal(t, "\nfunc (*T) M(n int)\n", format(ir.Parameter{Type: ir.TypeRef{Name: "*T"}}, n))
+	assert.Equal(t, "\nfunc (Set[T]) M()\n", format(ir.Parameter{Type: ir.TypeRef{Name: "Set[T]"}}))
+	assert.Equal(t, "\nfunc (k Kind) M()\n", format(ir.Parameter{Name: "k", Type: ir.TypeRef{Name: "Kind"}}))
+	// A receiver named "receiver" keeps its name, also before parameters
+	assert.Equal(t, "\nfunc (receiver *T) M(n int)\n", format(ir.Parameter{Name: "receiver", Type: ir.TypeRef{Name: "*T"}}, n))
+}

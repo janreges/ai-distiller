@@ -1126,9 +1126,9 @@ func (p *ASTParser) processFunction(fn *ast.FuncDecl) *ir.DistilledFunction {
 		recv := fn.Recv.List[0]
 		recvType := p.typeToString(recv.Type)
 
-		// Add receiver as special parameter
+		// Add receiver as special parameter, without a name when the
+		// source gives none (func (Kind) Zero()), as an unnamed parameter
 		recvParam := ir.Parameter{
-			Name: "receiver",
 			Type: ir.TypeRef{Name: recvType},
 		}
 		if len(recv.Names) > 0 {

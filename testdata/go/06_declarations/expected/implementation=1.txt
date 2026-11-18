@@ -67,4 +67,10 @@ type User struct {
 func NewUser(name string) *User {
 	return &User{Name: strings.TrimSpace(name)}
 }
+
+// Kind names the kind of record a user is.
+func (*User) Kind() string { return "user" }
+
+// Zero is the role of a new user.
+func (Role) Zero() Role { return 0 }
 </file>

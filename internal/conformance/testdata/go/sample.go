@@ -154,6 +154,9 @@ var ConfKey, confSecret = "conf-public", "CONF_SECRET_VALUE"
 
 type ConfKind int // CONF_TYPE_TRAILING
 
+// ConfZero has a receiver without a name.
+func (ConfKind) ConfZero() ConfKind { return 0 }
+
 func ConfQuick() int { return 1 } // CONF_FUNC_TRAILING
 
 func confHiddenQuick() int { return 2 } // CONF_HIDDEN_FUNC_NOTE

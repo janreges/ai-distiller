@@ -60,4 +60,10 @@ type User struct {
 
 // NewUser returns a user with a trimmed name.
 func NewUser(name string) *User
+
+// Kind names the kind of record a user is.
+func (*User) Kind() string
+
+// Zero is the role of a new user.
+func (Role) Zero() Role
 </file>

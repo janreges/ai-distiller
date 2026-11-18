@@ -865,20 +865,17 @@ func (f *GoFormatter) formatMethod(w io.Writer, fn *ir.DistilledFunction, receiv
 		fmt.Fprintf(w, "%s%s\n", indent, dec)
 	}
 
-	// Determine receiver from first parameter (if it exists)
+	// The receiver is the first parameter, as written: with its name, or
+	// its type alone when the source names none (func (Kind) Zero())
 	receiverStr := ""
 	startParam := 0
 	if len(fn.Parameters) > 0 {
-		// Check if first parameter is the receiver
-		// Methods have ModifierAbstract (though it might be removed)
-		// or the first parameter might have special naming
 		receiver := fn.Parameters[0]
-		receiverName := receiver.Name
-		if receiverName == "receiver" && len(fn.Parameters) > 1 {
-			// Use second parameter name if available
-			receiverName = "r"
+		if receiver.Name != "" {
+			receiverStr = fmt.Sprintf("(%s %s) ", receiver.Name, receiver.Type.Name)
+		} else {
+			receiverStr = fmt.Sprintf("(%s) ", receiver.Type.Name)
 		}
-		receiverStr = fmt.Sprintf("(%s %s) ", receiverName, receiver.Type.Name)
 		startParam = 1
 	}
 

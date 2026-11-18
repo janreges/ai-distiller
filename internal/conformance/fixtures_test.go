@@ -371,6 +371,10 @@ var fixtures = []fixture{
 		check{Cap: "multi-name-spec-hidden-name-comments", Flags: []string{"--comments=1"}, Contains: []string{
 			"\n// CONF_SPEC_HIDDEN_FIRST_DOC\nconst _, ConfHi = 1, 9\n", "\nvar ConfWide int // CONF_SPEC_HIDDEN_LAST_NOTE\n"}},
 		check{Cap: "spec-comments-hidden-by-default", NotContains: []string{"CONF_CONST_TRAILING", "CONF_TYPE_TRAILING"}},
+		// A receiver without a name prints as written, its type alone
+		check{Cap: "unnamed-receiver-as-written", Contains: []string{
+			"\n// ConfZero has a receiver without a name.\nfunc (ConfKind) ConfZero() ConfKind\n"},
+			NotContains: []string{"(receiver ConfKind)"}},
 		// One blank line between declarations, a method's included, above
 		// the doc; none between a doc and its declaration.
 		check{Cap: "doc-on-its-declaration", Contains: []string{

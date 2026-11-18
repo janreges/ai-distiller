@@ -82,6 +82,12 @@ func NewUser(name string) *User
 // valid reports whether the user has a name.
 func (u *User) valid() bool
 
+// Kind names the kind of record a user is.
+func (*User) Kind() string
+
+// Zero is the role of a new user.
+func (Role) Zero() Role
+
 // open starts a session for u.
 func open(u *User) *session
 

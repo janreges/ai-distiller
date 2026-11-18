@@ -21,7 +21,7 @@ Go is a statically typed, compiled language with the following primary construct
 The Go distiller focuses on extracting the essential structure that helps AI understand:
 
 1. **Type System**: All types are preserved including custom types, built-in types, and generic type parameters
-2. **Method Receivers**: Distinction between value and pointer receivers
+2. **Method Receivers**: Distinction between value and pointer receivers; a receiver prints as written, its type alone when it has no name (`func (Kind) Zero()`, `func (*T) M()`)
 3. **Visibility**: Uppercase = exported (public), lowercase = unexported (internal: shown with `--internal=1` or `--private=1`, since Go has no private level)
 4. **Import Aliases**: Support for renamed imports (`import m "math"`)
 5. **Function Bodies**: With `--implementation=1`, bodies are printed verbatim from the source, comments inside them included

@@ -42,8 +42,10 @@
 
 - Methods stay at file level in source order. They are not moved into their
   type. The receiver is the first entry of `Parameters` (named as in the source,
-  `receiver` when unnamed, type as written, e.g. `*sq`), and the modifier
-  `abstract` marks the function as a method.
+  without a name when the source gives none, as an unnamed parameter, type as
+  written, e.g. `*sq`), and the modifier `abstract` marks the function as a
+  method. The text prints it as written: `func (q *sq) Area()`,
+  `func (Kind) Zero()` (`internal/formatter/go_formatter.go#GoFormatter.formatMethod`).
 - A `struct` type is a `DistilledClass` whose children are its fields; an
   `interface` type is a `DistilledInterface` whose children are its methods.
   Each embedded element of an interface is one `Extends` entry as written: an

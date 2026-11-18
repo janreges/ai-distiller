@@ -41,6 +41,30 @@ func TestASTParser_MethodDeclaredForReceiverBaseType(t *testing.T) {
 	}
 }
 
+// The receiver is the first parameter, named as in the source: without a
+// name when the source gives none, as an unnamed parameter.
+func TestASTParser_ReceiverAsWritten(t *testing.T) {
+	fns := parseGoFunctions(t, "package p\n\n"+
+		"func (k Kind) String() string { return \"\" }\n"+
+		"func (Kind) Zero() int { return 0 }\n"+
+		"func (*Server) Run(n int) error { return nil }\n"+
+		"func (Set[T]) Len() int { return 0 }\n"+
+		"func (_ Kind) Blank() {}\n"+
+		"func (receiver *Server) Stop(n int) {}\n")
+	for name, want := range map[string]ir.Parameter{
+		"String": {Name: "k", Type: ir.TypeRef{Name: "Kind"}},
+		"Zero":   {Type: ir.TypeRef{Name: "Kind"}},
+		"Run":    {Type: ir.TypeRef{Name: "*Server"}},
+		"Len":    {Type: ir.TypeRef{Name: "Set[T]"}},
+		"Blank":  {Name: "_", Type: ir.TypeRef{Name: "Kind"}},
+		"Stop":   {Name: "receiver", Type: ir.TypeRef{Name: "*Server"}},
+	} {
+		require.Contains(t, fns, name)
+		require.NotEmpty(t, fns[name].Parameters, name)
+		assert.Equal(t, want, fns[name].Parameters[0], name)
+	}
+}
+
 func TestASTParser_BodyIsVerbatim(t *testing.T) {
 	body := "{\n" +
 		"\tif id == 0 {\n" +
