@@ -12,6 +12,10 @@ aid.*.txt
 .claude/*
 !.claude/skills/
 
+# Local agent working files: plans, specs, ledgers, release-note drafts
+/docs/superpowers/
+/.superpowers/
+
 # Binary files
 /aid-*.tar.gz
 /aid-*.zip
