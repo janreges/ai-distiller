@@ -335,6 +335,10 @@ var fixtures = []fixture{
 		// is printed (ConfStepC is 2, not 1)
 		check{Cap: "const-group-hidden-implicit-spec-iota", Contains: []string{
 			"\nconst (\n\tConfStepA = iota\n\tConfStepC // repeats a hidden spec\n\tConfStepD\n)\n"}},
+		// Before a comment at the end of the line the note is a block
+		// comment, so that the two read apart
+		check{Cap: "const-group-hidden-spec-note-and-comment", Flags: []string{"--comments=1"}, Contains: []string{
+			"\n\tConfStepC /* repeats a hidden spec */ // CONF_STEP_NOTE\n"}},
 		check{Cap: "const-group-doc-with-hidden-first-spec", Contains: []string{"// CONF_GROUP_DOC\nconst (\n"},
 			NotContains: []string{"CONF_GROUP_OPEN_NOTE"}},
 		// The comment after "const (" on its line stays in the group with

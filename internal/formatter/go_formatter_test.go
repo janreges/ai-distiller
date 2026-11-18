@@ -165,15 +165,27 @@ func TestGoFormatter_RepeatsHidden(t *testing.T) {
 	final := []ir.Modifier{ir.ModifierFinal}
 	group := &ir.Location{StartLine: 3, StartColumn: 1, EndLine: 7, EndColumn: 2}
 	kind := &ir.TypeRef{Name: "Kind"}
-	var b strings.Builder
-	// A const that repeats a hidden spec using iota says so, before the
-	// comment at the end of its line
-	require.NoError(t, NewGoFormatter().(SiblingFormatter).FormatNodes(&b, []ir.DistilledNode{
-		&ir.DistilledField{BaseNode: at(4, 2, 18), Name: "KindA", Type: kind, Modifiers: final, DefaultValue: "iota", DeclGroup: group},
-		&ir.DistilledComment{BaseNode: at(6, 8, 20), Text: "the third", Format: ir.CommentLine},
-		&ir.DistilledField{BaseNode: at(6, 2, 7), Name: "KindC", Type: kind, Modifiers: final, RepeatsHidden: true, DeclGroup: group},
-	}, 0))
-	assert.Equal(t, "\nconst (\n\tKindA Kind = iota\n\tKindC Kind // repeats a hidden spec // the third\n)\n", b.String())
+	format := func(nodes ...ir.DistilledNode) string {
+		var b strings.Builder
+		require.NoError(t, NewGoFormatter().(SiblingFormatter).FormatNodes(&b, nodes, 0))
+		return b.String()
+	}
+	kindA := &ir.DistilledField{BaseNode: at(4, 2, 18), Name: "KindA", Type: kind, Modifiers: final, DefaultValue: "iota", DeclGroup: group}
+	kindC := &ir.DistilledField{BaseNode: at(6, 2, 7), Name: "KindC", Type: kind, Modifiers: final, RepeatsHidden: true, DeclGroup: group}
+	// A const that repeats a hidden spec using iota says so in a line
+	// comment, ...
+	assert.Equal(t, "\nconst (\n\tKindA Kind = iota\n\tKindC Kind // repeats a hidden spec\n)\n", format(kindA, kindC))
+	// ... or, before a comment at the end of its line, in a block comment
+	// (the final review's input go3/comments.go, group one)
+	assert.Equal(t, "\nconst (\n\tKindA Kind = iota\n\tKindC Kind /* repeats a hidden spec */ // the third\n)\n", format(
+		kindA, &ir.DistilledComment{BaseNode: at(6, 8, 20), Text: "the third", Format: ir.CommentLine}, kindC))
+	// A spec with several names alike
+	spec := &ir.DeclSpec{Names: []string{"X", "y"}}
+	assert.Equal(t, "\nconst (\n\tX, _ /* repeats a hidden spec */ // both\n)\n", format(
+		&ir.DistilledComment{BaseNode: at(6, 8, 15), Text: "both", Format: ir.CommentLine},
+		&ir.DistilledField{BaseNode: at(6, 2, 6), Name: "X", Modifiers: final, RepeatsHidden: true, Spec: spec, DeclGroup: group}))
+	// The field itself keeps its mark
+	assert.True(t, kindC.RepeatsHidden)
 }
 
 func TestGoFormatter_StructTags(t *testing.T) {

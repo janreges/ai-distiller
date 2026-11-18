@@ -25,7 +25,7 @@ const (
 // The steps of a login.
 const (
 	StepStart = iota
-	StepDone // repeats a hidden spec
+	StepDone /* repeats a hidden spec */ // logged in
 )
 
 // The errors of NewUser.

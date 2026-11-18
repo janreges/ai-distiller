@@ -421,6 +421,14 @@ func (f *GoFormatter) formatWithComments(w io.Writer, node ir.DistilledNode, ind
 	if len(trailing) == 0 && len(inner) == 0 {
 		return f.FormatNode(w, node, indent)
 	}
+	// A const's note that it repeats a hidden spec goes before the comments
+	// at the end of its line as a block comment, so that the two read apart
+	note := ""
+	if field, ok := node.(*ir.DistilledField); ok && field.RepeatsHidden && len(trailing) > 0 {
+		plain := *field
+		plain.RepeatsHidden = false
+		node, note = &plain, " /* "+repeatsHiddenNote+" */"
+	}
 	var b strings.Builder
 	if fn, ok := node.(*ir.DistilledFunction); ok && fn.SourceSignature != "" && len(inner) > 0 {
 		f.formatFunctionAsWritten(&b, fn, goIndent(indent))
@@ -428,7 +436,7 @@ func (f *GoFormatter) formatWithComments(w io.Writer, node ir.DistilledNode, ind
 	} else if err := f.FormatNode(&b, node, indent); err != nil {
 		return err
 	}
-	line := strings.TrimSuffix(b.String(), "\n")
+	line := strings.TrimSuffix(b.String(), "\n") + note
 	for _, text := range trailing {
 		line += " // " + text
 	}
@@ -582,6 +590,9 @@ func (f *GoFormatter) formatComment(w io.Writer, comment *ir.DistilledComment, i
 	return nil
 }
 
+// repeatsHiddenNote is the comment on a const marked RepeatsHidden.
+const repeatsHiddenNote = "repeats a hidden spec"
+
 // formatField writes a const or var: in an open group (FormatNodes) as a
 // line of the group, Name [Type] [= Value], which a const without a value
 // repeats the expression of the spec before; else as a declaration of its
@@ -596,8 +607,9 @@ func (f *GoFormatter) formatField(w io.Writer, field *ir.DistilledField, indent 
 		line += " = " + field.DefaultValue
 	}
 	if field.RepeatsHidden {
-		// Its value, from iota, is no expression printed before it
-		line += " // repeats a hidden spec"
+		// Its value, from iota, is no expression printed before it; a
+		// block comment before a comment of the line (formatWithComments)
+		line += " // " + repeatsHiddenNote
 	}
 	if f.group != nil {
 		fmt.Fprintf(w, "%s%s\n", indent, line)

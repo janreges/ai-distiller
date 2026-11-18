@@ -29,7 +29,7 @@ const ( // in order of rights
 const (
 	StepStart = iota
 	stepCheck
-	StepDone
+	StepDone // logged in
 )
 
 // The errors of NewUser.

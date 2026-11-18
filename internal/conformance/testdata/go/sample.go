@@ -131,7 +131,7 @@ const (
 const (
 	ConfStepA = iota
 	confStepB
-	ConfStepC
+	ConfStepC // CONF_STEP_NOTE
 	ConfStepD
 )
 
