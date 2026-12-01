@@ -223,7 +223,7 @@ export class AidDistillerServer {
           include_comments: z.boolean().optional().describe("Include comments (default: false)"),
           include_fields: z.boolean().optional().describe("Include fields/properties (default: true)"),
           include_methods: z.boolean().optional().describe("Include methods/functions (default: true)"),
-          expand: z.string().optional().describe("Keep full implementation ONLY for symbols whose name matches these globs (comma-separated, e.g. 'GetUser,*Service*'). Matches a function/method name anywhere; matching a type name expands its methods: the ones nested inside the type's body (e.g. Python/TypeScript/Java/C#), Go methods whose receiver is that type, and Rust impl blocks for it. For Swift extensions, C++ out-of-class definitions and Kotlin extension functions, match the method name. Signatures everywhere else."),
+          expand: z.string().optional().describe("Keep full implementation ONLY for symbols whose name matches these globs (comma-separated, e.g. 'GetUser,*Service*'). Matches a function/method name anywhere; matching a type name expands its methods: the ones nested inside the type's body (e.g. Python/TypeScript/Java/C#), Go methods whose receiver is that type, and Rust impl blocks for it. For Swift extensions and C++ out-of-class definitions, match the method name; for a Kotlin extension function, its receiver type and name (e.g. 'Point.moved' or '*.moved'). Signatures everywhere else."),
           output_format: z.enum(["text", "md", "jsonl", "json-structured", "xml"]).optional().describe("Output format (default: text)")
         })
       },
@@ -278,7 +278,7 @@ export class AidDistillerServer {
           include_methods: z.boolean().optional().describe("Include methods/functions (default: true)"),
           include_patterns: z.string().optional().describe("File patterns to include (comma-separated, e.g., '*.go,*.py')"),
           exclude_patterns: z.string().optional().describe("File patterns to exclude (comma-separated, e.g., '*test*,vendor/**')"),
-          expand: z.string().optional().describe("Keep full implementation ONLY for symbols whose name matches these globs (comma-separated, e.g. 'GetUser,*Service*'). Matches a function/method name anywhere; matching a type name expands its methods: the ones nested inside the type's body (e.g. Python/TypeScript/Java/C#), Go methods whose receiver is that type, and Rust impl blocks for it. For Swift extensions, C++ out-of-class definitions and Kotlin extension functions, match the method name. Signatures everywhere else."),
+          expand: z.string().optional().describe("Keep full implementation ONLY for symbols whose name matches these globs (comma-separated, e.g. 'GetUser,*Service*'). Matches a function/method name anywhere; matching a type name expands its methods: the ones nested inside the type's body (e.g. Python/TypeScript/Java/C#), Go methods whose receiver is that type, and Rust impl blocks for it. For Swift extensions and C++ out-of-class definitions, match the method name; for a Kotlin extension function, its receiver type and name (e.g. 'Point.moved' or '*.moved'). Signatures everywhere else."),
           output_format: z.enum(["text", "md", "jsonl", "json-structured", "xml"]).optional().describe("Output format (default: text)")
         })
       },
@@ -334,7 +334,7 @@ export class AidDistillerServer {
           include_comments: z.boolean().optional().describe("Include comments (default: false)"),
           include_fields: z.boolean().optional().describe("Include fields/properties (default: true)"),
           include_methods: z.boolean().optional().describe("Include methods/functions (default: true)"),
-          expand: z.string().optional().describe("Keep full implementation ONLY for symbols whose name matches these globs (comma-separated, e.g. 'GetUser,*Service*'). Matches a function/method name anywhere; matching a type name expands its methods: the ones nested inside the type's body (e.g. Python/TypeScript/Java/C#), Go methods whose receiver is that type, and Rust impl blocks for it. For Swift extensions, C++ out-of-class definitions and Kotlin extension functions, match the method name. Signatures everywhere else."),
+          expand: z.string().optional().describe("Keep full implementation ONLY for symbols whose name matches these globs (comma-separated, e.g. 'GetUser,*Service*'). Matches a function/method name anywhere; matching a type name expands its methods: the ones nested inside the type's body (e.g. Python/TypeScript/Java/C#), Go methods whose receiver is that type, and Rust impl blocks for it. For Swift extensions and C++ out-of-class definitions, match the method name; for a Kotlin extension function, its receiver type and name (e.g. 'Point.moved' or '*.moved'). Signatures everywhere else."),
           output_format: z.enum(["text", "md", "jsonl", "json-structured", "xml"]).optional().describe("Output format (default: text)")
         })
       },

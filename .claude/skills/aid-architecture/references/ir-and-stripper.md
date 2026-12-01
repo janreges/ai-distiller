@@ -99,7 +99,8 @@ visibility or `--methods=0` removes stays removed (`--expand _priv` without
 `--private=1` prints no `_priv`). Where a language puts methods outside their
 type without `DeclaredFor` (Swift extensions, C++ out-of-class definitions,
 Kotlin extension functions; table "Encoded differently per language" in
-`ir-conventions.md`), match the method's name.
+`ir-conventions.md`), match the method's name; a Kotlin extension function's
+name includes its receiver type (`Point.moved`), so `*.moved` matches it.
 
 `Options.ExpandTracker` (`internal/stripper/expand_tracker.go#ExpandTracker`,
 one per run, shared by every file's stripper and safe across workers)
